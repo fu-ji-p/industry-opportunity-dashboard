@@ -109,6 +109,10 @@ PDFやWebページからの転記は人が行い、`data/manual/` のCSV(UTF-8�
 
 どのCSVも末尾に `source_id`(台帳のID)、`retrieved_at`(転記日)、`is_synthetic`、`confidence` の4列があります。実在の資料から転記した値は `is_synthetic=false`、記入例や仮の値は `true`(このとき `confidence` は必ず `sample`)。**分からない値を推測で埋めないでください。** 列ごとの書き方は [docs/manual-input.md](docs/manual-input.md)、調査票の雛形は [docs/survey-template.md](docs/survey-template.md) にあります。
 
+## バージョン管理
+
+変更のたびに `package.json` の `version` を上げ、[CHANGELOG.md](CHANGELOG.md) に追記し、`vX.Y.Z` のタグを付けてプッシュします。上げ方の目安は CHANGELOG.md の冒頭にあります。
+
 ## 表示上の約束ごと
 
 - 合成データには「サンプル値」のバッジが付きます。
