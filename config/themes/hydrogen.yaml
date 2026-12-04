@@ -1,0 +1,183 @@
+# テーマ定義:水素・カーボンニュートラル(川崎臨海部)
+#
+# 公表資料で確かめられた前提(需要家2者と、受入基地のタンク)には出典URLを付けている。
+# それ以外(数量、部品構成、単価、工程時間、内製比率、調達比率)は仮の値(サンプル値)のまま。
+# サンプル値の一覧は、ビルドのたびに docs/assumptions-to-review.md に出力される。
+#
+# 書き方(README「テーマの追加」も参照):
+#   defaults        各レコードに共通で付ける出典情報。レコード側に書けば上書きできる
+#   demand_plans    units に「年: 数量」を並べる
+#   process_requirements  hours に「能力カテゴリID: 1個あたりの工程時間」を並べる
+#   captive_shares  component_id を省くと、その需要家の全部品に適用する
+#   sourcing_tiers  component_id: "*" は全部品の既定値。市内以外の比率だけが按分に使われる
+theme:
+  id: hydrogen
+  name: 水素・カーボンニュートラル(川崎臨海部)
+  unit_label: 基・台
+  description: 液化水素の受入・貯蔵・供給設備を想定した構成。需要家2者と受入基地のタンクは公表資料に基づく。数量・部品構成・単価・工程時間・内製比率はサンプル値。
+period: { start: 2026, end: 2040 }
+defaults:
+  source_id: synthetic_demand
+  retrieved_at: "2026-12-04"
+  is_synthetic: true
+  confidence: sample
+  source_note: 仮置きの値。公表資料・ヒアリングで置き換える
+
+actors:
+  - id: actor_a
+    name: 日本水素エネルギー(川崎LH₂ターミナル)
+    type: 水素供給事業者(液化水素の受入基地)
+    location: 川崎区扇島(JFEスチール敷地内)
+    lat: 35.48357
+    lon: 139.726853
+    is_synthetic: false
+    confidence: official
+    source_id: kawasaki_lh2_terminal
+    source_url: https://www.city.kawasaki.jp/590/cmsfiles/contents/0000169/169970/release_LH2terminal.pdf
+    source_note: 川崎市報道発表(2025-11-27)。NEDOグリーンイノベーション基金「液化水素サプライチェーンの商用化実証」の液化水素基地。位置は扇島の代表点
+  - id: actor_b
+    name: レゾナック 川崎事業所(水素混焼ガスタービン)
+    type: 化学メーカー(自家発電)
+    location: 川崎区(川崎事業所)
+    lat: 35.523509
+    lon: 139.757809
+    is_synthetic: false
+    confidence: official
+    source_id: resonac_h2_turbine
+    source_url: https://www.resonac.com/jp/news/2025/10/07/3633.html
+    source_note: レゾナック ニュースリリース(2025-10-07)。30〜40MW級の水素混焼ガスタービン、2030年第1四半期の稼働開始を計画。位置はPRTR届出の事業所所在地
+  - { id: actor_c, name: 需要家C(モビリティ供給事業者・仮), type: 水素供給事業者, location: 幸区・中原区, lat: 35.560, lon: 139.680 }
+
+products:
+  - { id: tank, name: 液化水素貯蔵タンク, unit: 基, replacement_cycle_years: null }
+  - { id: compressor, name: 水素圧縮機ユニット, unit: 台, replacement_cycle_years: 8 }
+  - { id: skid, name: 供給スキッド(配管・バルブ一式), unit: 台, replacement_cycle_years: 10 }
+
+demand_plans:
+  # 公表:貯蔵容量5万m³の液化水素貯蔵タンク、2030年度までに運用。基数と年の割り付け(2030年に1基)は推定
+  - actor_id: actor_a
+    product_id: tank
+    units: { 2030: 1 }
+    is_synthetic: false
+    confidence: estimated
+    source_id: kawasaki_lh2_terminal
+    source_url: https://www.city.kawasaki.jp/590/cmsfiles/contents/0000169/169970/release_LH2terminal.pdf
+    source_note: 公表は「液化水素貯蔵タンク(貯蔵容量5万m³)」「2030年度までに運用」。1基・2030年への割り付けは推定
+  # 以降の増設は仮の値
+  - { actor_id: actor_a, product_id: tank, units: { 2032: 1, 2033: 1, 2034: 2, 2035: 2 } }
+  - { actor_id: actor_a, product_id: compressor, units: { 2028: 2, 2029: 3, 2030: 4, 2031: 6, 2032: 8, 2033: 8, 2034: 10, 2035: 10 } }
+  - { actor_id: actor_a, product_id: skid, units: { 2028: 2, 2029: 2, 2030: 4, 2031: 4, 2032: 6, 2033: 6, 2034: 8, 2035: 8 } }
+  - { actor_id: actor_b, product_id: tank, units: { 2030: 1, 2032: 1, 2034: 2, 2036: 2 } }
+  - { actor_id: actor_b, product_id: compressor, units: { 2030: 2, 2031: 2, 2032: 4, 2033: 4, 2034: 6, 2035: 6, 2036: 8 } }
+  - { actor_id: actor_b, product_id: skid, units: { 2030: 3, 2031: 3, 2032: 5, 2033: 5, 2034: 8, 2035: 8, 2036: 10 } }
+  - { actor_id: actor_c, product_id: compressor, units: { 2027: 1, 2028: 2, 2029: 3, 2030: 5, 2031: 6, 2032: 8, 2033: 10, 2034: 12, 2035: 12 } }
+  - { actor_id: actor_c, product_id: skid, units: { 2027: 2, 2028: 4, 2029: 6, 2030: 10, 2031: 12, 2032: 16, 2033: 20, 2034: 24, 2035: 24 } }
+
+components:
+  # サブシステム(単価は末端の部品から積み上げる)
+  - { id: s_vessel, parent_id: null, name: タンク本体 }
+  - { id: s_piping, parent_id: null, name: 配管・バルブ }
+  - { id: s_rotating, parent_id: null, name: 回転機・熱交換 }
+  - { id: s_control, parent_id: null, name: 電装・制御 }
+  - { id: s_structure, parent_id: null, name: 架台・筐体 }
+  # 末端の部品(20種)
+  - { id: c01, parent_id: s_vessel, name: 内槽(ステンレス鋼板の成形・溶接), qty_per_parent: 1, unit_price_jpy: 1800000000, learning_rate: 0.08 }
+  - { id: c02, parent_id: s_vessel, name: 外槽(炭素鋼の製缶), qty_per_parent: 1, unit_price_jpy: 900000000, learning_rate: 0.08 }
+  - { id: c03, parent_id: s_vessel, name: 真空断熱層の施工部材, qty_per_parent: 1, unit_price_jpy: 500000000, learning_rate: 0.10 }
+  - { id: c04, parent_id: s_vessel, name: 内槽支持構造部材, qty_per_parent: 8, unit_price_jpy: 2500000, learning_rate: 0.05 }
+  - { id: c05, parent_id: s_piping, name: 極低温バルブ, qty_per_parent: 12, unit_price_jpy: 1800000, learning_rate: 0.10 }
+  - { id: c06, parent_id: s_piping, name: 配管スプール, qty_per_parent: 30, unit_price_jpy: 400000, learning_rate: 0.05 }
+  - { id: c07, parent_id: s_piping, name: フランジ・継手, qty_per_parent: 60, unit_price_jpy: 45000, learning_rate: 0.03 }
+  - { id: c08, parent_id: s_piping, name: 安全弁, qty_per_parent: 4, unit_price_jpy: 900000, learning_rate: 0.05 }
+  - { id: c09, parent_id: s_rotating, name: 圧縮機シリンダ部品, qty_per_parent: 4, unit_price_jpy: 3500000, learning_rate: 0.10 }
+  - { id: c10, parent_id: s_rotating, name: ピストン・ロッド, qty_per_parent: 4, unit_price_jpy: 1200000, learning_rate: 0.08 }
+  - { id: c11, parent_id: s_rotating, name: 軸受・シール, qty_per_parent: 8, unit_price_jpy: 350000, learning_rate: 0.05 }
+  - { id: c12, parent_id: s_rotating, name: 熱交換器, qty_per_parent: 2, unit_price_jpy: 6000000, learning_rate: 0.10 }
+  - { id: c13, parent_id: s_control, name: 制御盤, qty_per_parent: 1, unit_price_jpy: 5000000, learning_rate: 0.08 }
+  - { id: c14, parent_id: s_control, name: センサ基板, qty_per_parent: 10, unit_price_jpy: 120000, learning_rate: 0.15 }
+  - { id: c15, parent_id: s_control, name: 計装ケーブルハーネス, qty_per_parent: 20, unit_price_jpy: 60000, learning_rate: 0.05 }
+  - { id: c16, parent_id: s_control, name: 制御ソフトウェア, qty_per_parent: 1, unit_price_jpy: 8000000, learning_rate: 0.20 }
+  - { id: c17, parent_id: s_structure, name: 架台(製缶), qty_per_parent: 1, unit_price_jpy: 4000000, learning_rate: 0.05 }
+  - { id: c18, parent_id: s_structure, name: カバー・筐体(板金), qty_per_parent: 6, unit_price_jpy: 300000, learning_rate: 0.05 }
+  - { id: c19, parent_id: s_structure, name: 樹脂部品(絶縁・シール), qty_per_parent: 40, unit_price_jpy: 15000, learning_rate: 0.05 }
+  - { id: c20, parent_id: s_structure, name: 防食塗装・表面処理(外注加工), qty_per_parent: 1, unit_price_jpy: 1500000, learning_rate: 0.03 }
+
+# 製品1単位に使うサブシステムの数。末端の数量は qty_per_parent を掛けて求める
+bom:
+  - { product_id: tank, component_id: s_vessel, qty_per_unit: 1 }
+  - { product_id: tank, component_id: s_piping, qty_per_unit: 2 }
+  - { product_id: tank, component_id: s_control, qty_per_unit: 1 }
+  - { product_id: tank, component_id: s_structure, qty_per_unit: 4 }
+  - { product_id: compressor, component_id: s_rotating, qty_per_unit: 1 }
+  - { product_id: compressor, component_id: s_piping, qty_per_unit: 0.5 }
+  - { product_id: compressor, component_id: s_control, qty_per_unit: 1 }
+  - { product_id: compressor, component_id: s_structure, qty_per_unit: 1 }
+  - { product_id: skid, component_id: s_piping, qty_per_unit: 1 }
+  - { product_id: skid, component_id: s_control, qty_per_unit: 1 }
+  - { product_id: skid, component_id: s_structure, qty_per_unit: 1 }
+
+process_requirements:
+  - { component_id: c01, hours: { sheet_metal: 22000, welding: 38000, inspection: 9000 } }
+  - { component_id: c02, hours: { sheet_metal: 18000, welding: 24000, surface_treatment: 7000 } }
+  - { component_id: c03, hours: { assembly: 16000, inspection: 3000 } }
+  - { component_id: c04, hours: { machining: 30, welding: 20 } }
+  - { component_id: c05, hours: { casting_forging: 60, machining: 90, assembly: 20, inspection: 24 } }
+  - { component_id: c06, hours: { welding: 10, sheet_metal: 4, inspection: 2 } }
+  - { component_id: c07, hours: { casting_forging: 1, machining: 1.5 } }
+  - { component_id: c08, hours: { machining: 14, assembly: 5, inspection: 4 } }
+  - { component_id: c09, hours: { casting_forging: 120, machining: 160, surface_treatment: 20 } }
+  - { component_id: c10, hours: { machining: 22, surface_treatment: 4 } }
+  - { component_id: c11, hours: { machining: 6, plastic_molding: 2 } }
+  - { component_id: c12, hours: { sheet_metal: 300, welding: 500, inspection: 120 } }
+  - { component_id: c13, hours: { assembly: 80, pcb_assembly: 10, sheet_metal: 12 } }
+  - { component_id: c14, hours: { pcb_assembly: 3, inspection: 0.5 } }
+  - { component_id: c15, hours: { assembly: 1.5 } }
+  - { component_id: c16, hours: { software_embedded: 160 } }
+  - { component_id: c17, hours: { sheet_metal: 40, welding: 50, surface_treatment: 10 } }
+  - { component_id: c18, hours: { sheet_metal: 5, press: 2, surface_treatment: 1 } }
+  - { component_id: c19, hours: { plastic_molding: 0.3, mold: 0.05 } }
+  - { component_id: c20, hours: { surface_treatment: 30 } }
+
+captive_shares:
+  - { actor_id: actor_a, share: 0.30 }
+  - { actor_id: actor_b, share: 0.50 }
+  - { actor_id: actor_c, share: 0.10 }
+  - { actor_id: actor_a, component_id: c16, share: 0.80 }
+  - { actor_id: actor_b, component_id: c16, share: 0.80 }
+
+sourcing_tiers:
+  - { component_id: "*", shares: { 周辺圏: 0.4, 国内: 0.45, 海外: 0.15 } }
+  - { component_id: c05, shares: { 周辺圏: 0.2, 国内: 0.4, 海外: 0.4 } }
+  - { component_id: c14, shares: { 周辺圏: 0.3, 国内: 0.3, 海外: 0.4 } }
+
+scenarios:
+  - { id: base, name: 基準, actor_multipliers: {}, ramp_shift_years: {}, cycle_overrides: {}, captive_overrides: {} }
+  - id: bull
+    name: 強気
+    actor_multipliers: { actor_a: 1.5, actor_b: 1.5, actor_c: 2.0 }
+    ramp_shift_years: { actor_a: -1, actor_b: -1 }
+    cycle_overrides: {}
+    captive_overrides: {}
+  - id: bear
+    name: 弱気
+    actor_multipliers: { actor_a: 0.6, actor_b: 0.5, actor_c: 0.7 }
+    ramp_shift_years: { actor_a: 2, actor_b: 3, actor_c: 1 }
+    cycle_overrides: {}
+    captive_overrides: {}
+
+# 施設設計への示唆(4.4節)。不足時間をこの値で割って設備の概算規模を出す
+facility_hints:
+  - { capability_id: machining, equipment_type: 5軸マシニングセンタ, hours_per_unit_year: 3200 }
+  - { capability_id: sheet_metal, equipment_type: レーザー加工機・ベンダー, hours_per_unit_year: 3200 }
+  - { capability_id: press, equipment_type: サーボプレス, hours_per_unit_year: 3200 }
+  - { capability_id: casting_forging, equipment_type: 鋳造・鍛造ライン, hours_per_unit_year: 4000 }
+  - { capability_id: welding, equipment_type: 溶接ブース(TIG・自動溶接), hours_per_unit_year: 1600 }
+  - { capability_id: surface_treatment, equipment_type: 塗装・めっきライン, hours_per_unit_year: 4000 }
+  - { capability_id: plastic_molding, equipment_type: 射出成形機, hours_per_unit_year: 4000 }
+  - { capability_id: pcb_assembly, equipment_type: 表面実装ライン, hours_per_unit_year: 3200 }
+  - { capability_id: mold, equipment_type: 金型加工機(放電・ワイヤ), hours_per_unit_year: 3200 }
+  - { capability_id: assembly, equipment_type: 組立セル(クレーン付き), hours_per_unit_year: 1600 }
+  - { capability_id: prototyping, equipment_type: 試作工房(3Dプリンタ等), hours_per_unit_year: 1600 }
+  - { capability_id: inspection, equipment_type: 三次元測定機・非破壊検査装置, hours_per_unit_year: 1600 }
+  - { capability_id: chemical_materials, equipment_type: 材料評価設備, hours_per_unit_year: 1600 }
+  - { capability_id: software_embedded, equipment_type: 開発・検証環境(人員席), hours_per_unit_year: 1600 }

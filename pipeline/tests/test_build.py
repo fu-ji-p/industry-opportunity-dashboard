@@ -1,0 +1,97 @@
+"""パイプラインの単体テスト(ネットワークを使わないもの)。"""
+from __future__ import annotations
+
+import yaml
+
+from pipeline.build.theme import expand_theme
+from pipeline.common import CONFIG, OUT, SYNTHETIC, read_json
+
+
+def test_capabilities_have_14_categories_and_string_codes():
+    caps = yaml.safe_load((CONFIG / "capabilities.yaml").read_text(encoding="utf-8"))["capabilities"]
+    assert len(caps) == 14
+    assert len({c["id"] for c in caps}) == 14
+    for c in caps:
+        assert all(isinstance(x, str) and len(x) == 3 and x.isdigit() for x in c["jsic_codes"]), c["id"]
+
+
+def test_scoring_weights_sum_to_one():
+    w = yaml.safe_load((CONFIG / "scoring.yaml").read_text(encoding="utf-8"))["weights"]
+    assert abs(sum(w.values()) - 1) < 1e-9
+
+
+def test_every_theme_expands_and_keeps_provenance():
+    paths = sorted((CONFIG / "themes").glob("*.yaml"))
+    assert paths
+    for path in paths:
+        t = expand_theme(path)
+        for table in ("actors", "products", "demand_plans", "components", "bom", "process_requirements", "captive_shares", "sourcing_tiers"):
+            assert t[table], f"{path.name}: {table} が空"
+            for r in t[table]:
+                assert {"source_id", "retrieved_at", "is_synthetic", "confidence"} <= r.keys()
+                if r["is_synthetic"]:
+                    assert r["confidence"] == "sample"
+        ids = {c["id"] for c in t["components"]}
+        assert all(r["component_id"] in ids for r in t["bom"] + t["process_requirements"] + t["captive_shares"] + t["sourcing_tiers"])
+
+
+def test_hydrogen_theme_meets_phase1_size():
+    t = expand_theme(CONFIG / "themes" / "hydrogen.yaml")
+    parents = {c["parent_id"] for c in t["components"]}
+    leaves = [c for c in t["components"] if c["id"] not in parents]
+    assert (len(t["actors"]), len(t["products"]), len(leaves)) == (3, 3, 20)
+
+
+def test_synthetic_supply_is_flagged():
+    s = read_json(SYNTHETIC / "supply.json")
+    assert len(s["establishments"]) == 500
+    for rows in s.values():
+        assert all(r["is_synthetic"] is True and r["confidence"] == "sample" for r in rows)
+    # 合成の法人番号は実在しない形(先頭0)にしている
+    assert all(e["corporate_number"].startswith("0") for e in s["establishments"])
+
+
+def test_outputs_do_not_contain_api_keys():
+    from pipeline.common import load_env
+
+    secrets = [v for v in load_env().values() if len(v) >= 8]
+    for path in OUT.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            assert not any(v in text for v in secrets), path
+
+
+def test_geocoder_levels():
+    import pytest
+    from pipeline.common import RAW
+    if not (RAW / "isj" / "gaiku").exists():
+        pytest.skip("位置参照情報が未取得")
+    from pipeline.transform.geocode import Geocoder, split_ward
+    g = Geocoder()
+    ward, rest = split_ward("神奈川県川崎市中原区上小田中４丁目１番１号")
+    h = g.geocode(ward, rest)
+    assert (ward, h.level, h.town) == ("中原区", "街区", "上小田中四丁目")
+    assert 35.57 < h.lat < 35.60 and 139.62 < h.lon < 139.66
+    assert g.geocode("川崎区", "扇町９９９９").level == "町丁"
+    assert g.geocode("川崎区", "存在しない町１－１").level == "区"
+    assert split_ward("東京都大田区蒲田１－１")[0] is None
+
+
+def test_clean_capability_mapping_is_unambiguous():
+    from pipeline.transform.supply_real import clean_capability_by_major
+    m = clean_capability_by_major()
+    assert m["16"] == "chemical_materials" and m["31"] == "assembly"
+    # 金属製品(24)は板金・プレス・溶接・表面処理・切削にまたがるので、中分類だけでは付けない
+    assert "24" not in m and "18" not in m
+
+
+def test_real_output_has_no_synthetic_supply():
+    s = read_json(OUT / "supply.json")
+    if all(e["is_synthetic"] for e in s["establishments"]):
+        return  # 合成データでビルドした状態
+    for table in ("establishments", "establishment_capabilities", "corporate_activities", "area_stats"):
+        assert not any(r["is_synthetic"] for r in s[table]), table
+    n = len(s["establishments"])
+    ok = sum(1 for e in s["establishments"] if e["geocode_level"] != "区")
+    assert ok / n > 0.95
+    assert len({e["id"] for e in s["establishments"]}) == n

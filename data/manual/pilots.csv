@@ -1,0 +1,4 @@
+id,theme_id,actor_id,actor_name,title,company,site,lat,lon,tech_area,start,end,status,source_id,retrieved_at,is_synthetic,confidence
+pilot-001,hydrogen,,需要家A(記入例・架空),極低温バルブの国産化実証(記入例),サンプル製作所 0012,川崎区臨海部(架空),35.500,139.738,極低温機器,2027-04,2028-03,募集中,synthetic_pilots,2026-12-04,true,sample
+pilot-002,hydrogen,,需要家B(記入例・架空),配管溶接の自動検査(記入例),サンプル製作所 0105,川崎区臨海部(架空),35.513,139.750,検査・計測,2026-10,2027-09,実施中,synthetic_pilots,2026-12-04,true,sample
+pilot-003,hydrogen,,需要家C(記入例・架空),小型圧縮機の耐久試験(記入例),サンプル製作所 0230,幸区(架空),35.558,139.683,回転機,2025-04,2026-03,完了,synthetic_pilots,2026-12-04,true,sample

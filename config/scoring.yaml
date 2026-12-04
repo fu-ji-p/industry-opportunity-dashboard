@@ -1,0 +1,12 @@
+# 機会スコア(7.5節)の重み。合計は 1 にする。
+weights:
+  gap_value: 0.4    # 不足額
+  growth: 0.2       # 需要の伸び
+  cluster: 0.2      # 既存集積
+  confidence: 0.2   # 前提の確度
+growth_cap: 0.30    # 年平均成長率をこの値で 1 に正規化
+confidence_scores:
+  official: 1.0
+  reported: 0.7
+  estimated: 0.4
+  sample: 0.0

@@ -1,0 +1,4 @@
+id,theme_id,actor_name,site,challenge,wanted_tech,recruiting,source_id,retrieved_at,is_synthetic,confidence
+ch-001,hydrogen,需要家A(記入例・架空),受入基地(架空),極低温バルブの納期が長く保守部品の確保が難しい(記入例),極低温対応の精密加工・シール技術,募集中,synthetic_pilots,2026-12-04,true,sample
+ch-002,hydrogen,需要家B(記入例・架空),発電所構内(架空),配管溶接部の検査に時間がかかる(記入例),非破壊検査の自動化・画像解析,募集中,synthetic_pilots,2026-12-04,true,sample
+ch-003,hydrogen,需要家C(記入例・架空),水素ステーション(架空),圧縮機の保守間隔を延ばしたい(記入例),耐水素材料・状態監視センサ,準備中,synthetic_pilots,2026-12-04,true,sample

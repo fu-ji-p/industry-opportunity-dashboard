@@ -1,0 +1,13 @@
+{
+  "name": "@kid/web", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview --port 4173 --strictPort", "e2e": "playwright test" },
+  "dependencies": {
+    "@kid/engine": "*", "@kid/schema": "*",
+    "echarts": "^5.5.1", "maplibre-gl": "^4.7.1", "react": "^18.3.1", "react-dom": "^18.3.1",
+    "react-router-dom": "^6.27.0", "zod": "^3.23.8", "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0", "@types/react": "^18.3.11", "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3", "vite": "^5.4.10"
+  }
+}

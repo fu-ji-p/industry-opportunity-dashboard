@@ -1,0 +1,92 @@
+# テーマ定義:宇宙機器(小型衛星・地上設備)
+#
+# 2つ目のテーマ。コードは変えず、このファイルを置くだけで画面に出る(SPEC 10章 フェーズ5)。
+# 需要家・数量・部品構成・単価・工程時間・内製比率はすべて仮の値(サンプル値)。
+# 公表資料やヒアリングで確かめた値に置き換えるときは、そのレコードに
+#   is_synthetic: false / confidence: official・reported・estimated / source_id / source_url / source_note
+# を書く(README「テーマの追加」)。
+theme:
+  id: space
+  name: 宇宙機器(小型衛星・地上設備)
+  unit_label: 機・式
+  description: 小型衛星の構体・搭載機器と地上局設備を想定した仮の構成。数値はすべてサンプル値。
+period: { start: 2026, end: 2040 }
+defaults:
+  source_id: synthetic_demand
+  retrieved_at: "2026-12-04"
+  is_synthetic: true
+  confidence: sample
+  source_note: 仮置きの値。公表資料・ヒアリングで置き換える
+
+actors:
+  - { id: sat_maker, name: 需要家A(小型衛星メーカー・仮), type: 衛星メーカー, location: 首都圏(仮), lat: null, lon: null }
+  - { id: ground_op, name: 需要家B(地上局運用事業者・仮), type: 通信・運用事業者, location: 首都圏(仮), lat: null, lon: null }
+
+products:
+  - { id: smallsat, name: 小型衛星(100kg級), unit: 機, replacement_cycle_years: 5 }
+  - { id: ground_station, name: 地上局アンテナ設備, unit: 式, replacement_cycle_years: 12 }
+
+demand_plans:
+  - { actor_id: sat_maker, product_id: smallsat, units: { 2027: 2, 2028: 4, 2029: 6, 2030: 10, 2031: 12, 2032: 16, 2033: 20, 2034: 24, 2035: 24 } }
+  - { actor_id: ground_op, product_id: ground_station, units: { 2027: 1, 2029: 1, 2031: 2, 2033: 2, 2035: 2 } }
+
+components:
+  - { id: s_bus, parent_id: null, name: 構体・機構 }
+  - { id: s_avionics, parent_id: null, name: 電子機器 }
+  - { id: s_antenna, parent_id: null, name: アンテナ・架台 }
+  - { id: p01, parent_id: s_bus, name: 構体パネル(アルミ切削), qty_per_parent: 6, unit_price_jpy: 1500000, learning_rate: 0.10 }
+  - { id: p02, parent_id: s_bus, name: ブラケット・締結部品, qty_per_parent: 40, unit_price_jpy: 30000, learning_rate: 0.05 }
+  - { id: p03, parent_id: s_bus, name: 展開機構, qty_per_parent: 2, unit_price_jpy: 4000000, learning_rate: 0.12 }
+  - { id: p04, parent_id: s_bus, name: 表面処理(アルマイト・熱制御塗装), qty_per_parent: 6, unit_price_jpy: 200000, learning_rate: 0.05 }
+  - { id: p05, parent_id: s_avionics, name: 搭載計算機基板, qty_per_parent: 2, unit_price_jpy: 6000000, learning_rate: 0.15 }
+  - { id: p06, parent_id: s_avionics, name: 電源制御基板, qty_per_parent: 2, unit_price_jpy: 3000000, learning_rate: 0.12 }
+  - { id: p07, parent_id: s_avionics, name: ワイヤーハーネス, qty_per_parent: 12, unit_price_jpy: 250000, learning_rate: 0.05 }
+  - { id: p08, parent_id: s_avionics, name: 搭載ソフトウェア, qty_per_parent: 1, unit_price_jpy: 20000000, learning_rate: 0.25 }
+  - { id: p09, parent_id: s_avionics, name: 環境試験(振動・熱真空), qty_per_parent: 1, unit_price_jpy: 8000000, learning_rate: 0.05 }
+  - { id: p10, parent_id: s_antenna, name: パラボラ反射鏡(板金・成形), qty_per_parent: 1, unit_price_jpy: 12000000, learning_rate: 0.08 }
+  - { id: p11, parent_id: s_antenna, name: アンテナ架台(製缶), qty_per_parent: 1, unit_price_jpy: 9000000, learning_rate: 0.05 }
+  - { id: p12, parent_id: s_antenna, name: 駆動機構(減速機・軸受), qty_per_parent: 2, unit_price_jpy: 5000000, learning_rate: 0.08 }
+
+bom:
+  - { product_id: smallsat, component_id: s_bus, qty_per_unit: 1 }
+  - { product_id: smallsat, component_id: s_avionics, qty_per_unit: 1 }
+  - { product_id: ground_station, component_id: s_antenna, qty_per_unit: 1 }
+  - { product_id: ground_station, component_id: s_avionics, qty_per_unit: 0.5 }
+
+process_requirements:
+  - { component_id: p01, hours: { machining: 60, inspection: 8 } }
+  - { component_id: p02, hours: { machining: 1.5, press: 0.3 } }
+  - { component_id: p03, hours: { machining: 80, assembly: 60, prototyping: 20, inspection: 16 } }
+  - { component_id: p04, hours: { surface_treatment: 6 } }
+  - { component_id: p05, hours: { pcb_assembly: 40, inspection: 20 } }
+  - { component_id: p06, hours: { pcb_assembly: 30, inspection: 12 } }
+  - { component_id: p07, hours: { assembly: 8 } }
+  - { component_id: p08, hours: { software_embedded: 600 } }
+  - { component_id: p09, hours: { inspection: 120 } }
+  - { component_id: p10, hours: { sheet_metal: 160, mold: 40, surface_treatment: 20 } }
+  - { component_id: p11, hours: { sheet_metal: 120, welding: 160, surface_treatment: 24 } }
+  - { component_id: p12, hours: { machining: 90, casting_forging: 30, assembly: 24 } }
+
+captive_shares:
+  - { actor_id: sat_maker, share: 0.40 }
+  - { actor_id: ground_op, share: 0.20 }
+  - { actor_id: sat_maker, component_id: p08, share: 0.90 }
+
+sourcing_tiers:
+  - { component_id: "*", shares: { 周辺圏: 0.5, 国内: 0.35, 海外: 0.15 } }
+  - { component_id: p05, shares: { 周辺圏: 0.3, 国内: 0.3, 海外: 0.4 } }
+
+scenarios:
+  - { id: base, name: 基準, actor_multipliers: {}, ramp_shift_years: {}, cycle_overrides: {}, captive_overrides: {} }
+  - { id: bull, name: 強気, actor_multipliers: { sat_maker: 2.0, ground_op: 1.5 }, ramp_shift_years: { sat_maker: -1 }, cycle_overrides: {}, captive_overrides: {} }
+  - { id: bear, name: 弱気, actor_multipliers: { sat_maker: 0.5, ground_op: 0.7 }, ramp_shift_years: { sat_maker: 2, ground_op: 2 }, cycle_overrides: {}, captive_overrides: {} }
+
+facility_hints:
+  - { capability_id: machining, equipment_type: 5軸マシニングセンタ, hours_per_unit_year: 3200 }
+  - { capability_id: sheet_metal, equipment_type: レーザー加工機・ベンダー, hours_per_unit_year: 3200 }
+  - { capability_id: welding, equipment_type: 溶接ブース, hours_per_unit_year: 1600 }
+  - { capability_id: surface_treatment, equipment_type: 表面処理ライン, hours_per_unit_year: 4000 }
+  - { capability_id: pcb_assembly, equipment_type: 表面実装ライン, hours_per_unit_year: 3200 }
+  - { capability_id: inspection, equipment_type: 振動試験機・熱真空チャンバ, hours_per_unit_year: 1600 }
+  - { capability_id: assembly, equipment_type: クリーンブース付き組立セル, hours_per_unit_year: 1600 }
+  - { capability_id: software_embedded, equipment_type: 開発・検証環境(人員席), hours_per_unit_year: 1600 }

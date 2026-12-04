@@ -1,0 +1,13 @@
+id,name,category,lat,lon,description,source_id,retrieved_at,is_synthetic,confidence
+fac-ksf,殿町キングスカイフロント,研究開発,35.5440,139.7570,ライフサイエンス・環境分野の研究開発拠点。位置は概略,manual_facilities,2026-12-04,true,sample
+fac-shinkawasaki,新川崎・創造のもり,研究開発,35.5520,139.6720,産学連携の研究開発拠点。位置は概略,manual_facilities,2026-12-04,true,sample
+fac-ksp,かながわサイエンスパーク(KSP),支援,35.5990,139.6140,インキュベーション施設。位置は概略,manual_facilities,2026-12-04,true,sample
+fac-microcity,マイコンシティ,研究開発,35.6050,139.4770,研究開発型企業の団地。位置は概略,manual_facilities,2026-12-04,true,sample
+fac-port,川崎港(東扇島),港湾,35.4980,139.7600,コンテナ・公共ふ頭。位置は概略,manual_facilities,2026-12-04,true,sample
+fac-ic-daishi,首都高 大師出入口,IC,35.5290,139.7350,位置は概略,manual_facilities,2026-12-04,true,sample
+fac-ic-kawasaki,東名 東名川崎IC,IC,35.5860,139.5810,位置は概略,manual_facilities,2026-12-04,true,sample
+fac-freight,川崎貨物駅,貨物駅,35.5330,139.7400,位置は概略,manual_facilities,2026-12-04,true,sample
+fac-haneda,羽田空港,空港,35.5490,139.7800,位置は概略,manual_facilities,2026-12-04,true,sample
+fac-edu-1,工業系の教育機関(サンプル),教育,35.5760,139.6590,記入例。実在の学校で置き換える,manual_facilities,2026-12-04,true,sample
+fac-edu-2,職業訓練校(サンプル),教育,35.5300,139.7000,記入例。実在の施設で置き換える,manual_facilities,2026-12-04,true,sample
+fac-demand,臨海部の主要需要地(サンプル),需要地,35.5000,139.7400,距離計算の基準点の記入例,manual_facilities,2026-12-04,true,sample
