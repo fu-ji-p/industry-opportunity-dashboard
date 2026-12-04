@@ -1,7 +1,7 @@
 import { locationQuotient } from "@kid/engine";
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isInferred } from "@kid/schema";
+import { censusStats, isInferred } from "@kid/schema";
 import { MapView, markerImage, type MarkerVariant } from "../components/MapView";
 import { Chart, NoData, Panel, SampleBadge, V } from "../components/ui";
 import { capStyle, type EstablishmentView } from "../lib/data";
@@ -57,7 +57,9 @@ export function MapPage() {
   const standards = useMemo(() => [...new Set(d.supply.certifications.map((c) => c.standard))].sort(), [d]);
   const estLayer = d.reference.layers["establishments"];
   const estProv = provOf(d.sources, d.supply.establishments[0]);
-  const statProv = provOf(d.sources, d.supply.area_stats[0]);
+  /* 事業所数・従業者数は経済センサスの行だけを使う(出荷額・付加価値額の行は調査も年も違う) */
+  const areaStats = useMemo(() => censusStats(d.supply.area_stats), [d]);
+  const statProv = provOf(d.sources, areaStats[0]);
 
   /* フィルタ */
   const filtered = useMemo(() => d.establishments.filter((e) => {
@@ -86,14 +88,14 @@ export function MapPage() {
   }), [filtered, primary]);
 
   const townGeo = useMemo(() => {
-    const stat = new Map(d.supply.area_stats.filter((s) => s.area_level === "町丁" && s.jsic_code === "E").map((s) => [s.area_code, s]));
+    const stat = new Map(areaStats.filter((s) => s.area_level === "町丁" && s.jsic_code === "E").map((s) => [s.area_code, s]));
     return {
       type: "FeatureCollection" as const,
       features: d.towns.features.filter((f) => !wards.length || wards.includes(f.properties.ward)).map((f) => ({
         ...f, properties: { ...f.properties, establishments: stat.get(f.properties.area_code)?.establishments ?? null, employees: stat.get(f.properties.area_code)?.employees ?? null },
       })),
     };
-  }, [d, wards]);
+  }, [d, wards, areaStats]);
 
   /* 地図の初期化 */
   const onReady = useCallback((map: MlMap) => {
@@ -143,7 +145,7 @@ export function MapPage() {
   useEffect(() => { if (ready) mapRef.current!.setFilter("est-selected", ["==", ["get", "id"], selectedEstablishment ?? ""]); }, [ready, selectedEstablishment]);
 
   /* 拠点・人材は記号と名称を併記した HTML マーカー */
-  const wardStats = useMemo(() => d.supply.area_stats.filter((s) => s.area_level === "区" && s.jsic_code === "E"), [d]);
+  const wardStats = useMemo(() => areaStats.filter((s) => s.area_level === "区" && s.jsic_code === "E"), [areaStats]);
   useEffect(() => {
     if (!ready) return;
     const map = mapRef.current!;
@@ -178,13 +180,13 @@ export function MapPage() {
   const inView = useMemo(() => (bounds ? filtered.filter((e) => bounds.contains([e.lon, e.lat])) : filtered), [filtered, bounds]);
   const capCounts = useMemo(() => caps.map((c) => ({ c, n: inView.filter((e) => e.caps.some((x) => x.capability_id === c.id)).length })), [caps, inView]);
   const lq = useMemo(() => {
-    const emp = (level: string, code: string) => d.supply.area_stats.find((s) => s.area_level === level && s.jsic_code === code)?.employees ?? null;
+    const emp = (level: string, code: string) => areaStats.find((s) => s.area_level === level && s.jsic_code === code)?.employees ?? null;
     const cityM = emp("市", "E"), natM = emp("全国", "E");
     return caps.map((c) => {
       const sum = (level: string) => { const v = c.jsic_codes.map((j) => emp(level, j)); return v.some((x) => x != null) ? v.reduce<number>((s, x) => s + (x ?? 0), 0) : null; };
       return { c, lq: c.jsic_codes.length ? locationQuotient(sum("市"), cityM, sum("全国"), natM) : null };
     });
-  }, [caps, d]);
+  }, [caps, areaStats]);
   const barOption = useMemo(() => ({
     grid: { left: 150, right: 30, top: 6, bottom: 20 },
     xAxis: { type: "value" as const, minInterval: 1 },

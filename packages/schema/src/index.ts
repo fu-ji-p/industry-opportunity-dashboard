@@ -133,10 +133,20 @@ export const AreaStat = rec({
   jsic_code: z.string(),
   establishments: z.number().nullable(),
   employees: z.number().nullable(),
+  /** 製造品出荷額等(円) */
   shipments_jpy: z.number().nullable(),
+  /** 付加価値額(円)。負の値もある。都道府県・政令指定都市の単位でしか公表されない */
   value_added_jpy: z.number().nullable(),
+  /** 粗付加価値額(円)。市区町村別の表にあるのはこちら。付加価値額とは定義が違うので混ぜない */
+  gross_value_added_jpy: z.number().nullable().optional(),
+  /** 秘匿(統計表で「X」)のため null にした項目の名前。公表されていないだけの null と区別する */
+  suppressed: z.array(z.enum(["shipments_jpy", "value_added_jpy", "gross_value_added_jpy", "establishments", "employees"])).optional(),
 });
 export type AreaStat = z.infer<typeof AreaStat>;
+/** 産業中分類別の製造品出荷額等・付加価値額(経済構造実態調査 製造業事業所調査)の行のソースID。経済センサスの行とは調査も年も違うので、分けて使う */
+export const MFG_OUTPUT_SOURCE = "estat_kkj_2025_mfg";
+/** 事業所数・従業者数の統計(経済センサス)の行だけを返す */
+export const censusStats = <T extends { source_id: string }>(rows: T[]): T[] => rows.filter((r) => r.source_id !== MFG_OUTPUT_SOURCE);
 
 export const ZoneProps = rec({
   id: z.string(),

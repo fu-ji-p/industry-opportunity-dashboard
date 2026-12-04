@@ -19,6 +19,8 @@ from pipeline.common import CONFIG, MANUAL, OUT, SYNTHETIC, Region, load_regions
 from pipeline.transform.towns import load_towns
 
 
+MFG_SOURCE = "estat_kkj_2025_mfg"  # 出荷額・付加価値額の行のソースID(pipeline.transform.supply_real.MFG_SOURCE と同じ)
+
 def _bool(s: str) -> bool:
     return str(s).strip().lower() in ("true", "1", "yes")
 
@@ -88,7 +90,7 @@ def reference(region: Region, supply_mode: str, supply: dict, zones: dict | None
         lay = lambda sid: {"status": "サンプル", "source_id": sid}  # noqa: E731
         layers = {k: lay("synthetic_supply") for k in ("establishments", "town_stats", "zones", "specialization", "workforce")}
     else:
-        st = supply["area_stats"]
+        st = [r for r in supply["area_stats"] if r["source_id"] != MFG_SOURCE]  # 出荷額・付加価値額の行(別の調査・別の年)は判定に使わない
         has = lambda level, small=False: any(r["area_level"] == level and (len(r["jsic_code"]) == 3 or not small) for r in st)  # noqa: E731
         cats = {f["properties"]["category"] for f in (zones or {}).get("features", [])}
         real = lambda ok, sid, note=None: {"status": "実データ" if ok else "データ未取得", "source_id": sid, **({"note": note} if note else {})}  # noqa: E731
@@ -106,7 +108,7 @@ def reference(region: Region, supply_mode: str, supply: dict, zones: dict | None
         "transactions": {"status": "データ未取得", "source_id": None, "note": "企業間の取引関係は有料データのため未取得。距離と所要時間の概算で代用"},
     })
     n = len(supply["establishments"])
-    census = next((r["establishments"] for r in supply["area_stats"] if r["area_level"] == "市" and r["jsic_code"] == "E"), None)
+    census = next((r["establishments"] for r in supply["area_stats"] if r["area_level"] == "市" and r["jsic_code"] == "E" and r["source_id"] != MFG_SOURCE), None)
     coverage = {
         "census_manufacturing_establishments": census, "listed_establishments": n,
         "rate": (n / census) if census else None,

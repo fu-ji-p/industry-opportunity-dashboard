@@ -165,3 +165,38 @@ def test_inferred_establishments_are_marked():
         for c in s["establishment_capabilities"]:
             if c["source_id"] == "gbizinfo_inferred":
                 assert c["evidence"] == "公開データからの推定" and c["establishment_id"] in inferred and c["confidence"] == "estimated"
+
+
+def test_mfg_value_keeps_suppressed_as_null():
+    from pipeline.transform.supply_real import _mfg_value
+
+    assert _mfg_value("X", 10_000) == (None, True)       # 秘匿は null、秘匿の印あり
+    assert _mfg_value("-", 10_000) == (None, False)      # 該当なしは null、秘匿ではない
+    assert _mfg_value(None, 10_000) == (None, False)
+    assert _mfg_value("63048147", 10_000) == (630481470000, False)   # 万円 → 円
+    assert _mfg_value("-73629", 1_000_000) == (-73629000000, False)  # 付加価値額は負になることがある
+
+
+def test_mfg_output_rows_in_real_data():
+    """出荷額・付加価値額の行:秘匿は null で suppressed に載り、付加価値額と粗付加価値額を混ぜていない。"""
+    from pipeline.transform.supply_real import MFG_SOURCE
+
+    for rid in ("kawasaki", "ota"):
+        p = OUT / rid / "supply.json"
+        if not p.exists():
+            continue
+        rows = [r for r in read_json(p)["area_stats"] if r["source_id"] == MFG_SOURCE]
+        if not rows:
+            continue  # 合成データ、または API から取得できなかった場合
+        assert all(r["year"] == 2024 and not r["is_synthetic"] and r["confidence"] == "official" for r in rows)
+        assert len({(r["area_level"], r["area_code"], r["jsic_code"]) for r in rows}) == len(rows)
+        for r in rows:
+            for f in r["suppressed"]:
+                assert r[f] is None
+            if r["area_level"] == "区" or rid == "ota" and r["area_level"] == "市":
+                assert r["value_added_jpy"] is None  # 区市町村の表には付加価値額が無い
+        total = next(r for r in rows if r["area_level"] == "市" and r["jsic_code"] == "E")
+        assert total["shipments_jpy"] > 0 and not total["suppressed"]
+        # 秘匿を0として扱っていないこと:公表値だけの合計は製造業計を超えない
+        parts = [r["shipments_jpy"] for r in rows if r["area_level"] == "市" and r["jsic_code"] != "E" and r["shipments_jpy"] is not None]
+        assert sum(parts) <= total["shipments_jpy"] * 1.0001

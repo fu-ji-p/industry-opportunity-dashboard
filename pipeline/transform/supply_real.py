@@ -377,7 +377,80 @@ def build_area_stats(region: Region, towns: gpd.GeoDataFrame, stats: dict) -> li
         if code == "E" and r.area == region.city_code and r.area in region.wards:
             out.append({**out[-1], "area_level": "区", "area_name": region.wards[r.area]})
     stats["census_city_E"] = next((x["establishments"] for x in out if x["area_level"] == "市" and x["jsic_code"] == "E"), None)
+    try:
+        out += build_mfg_stats(region, stats)
+    except Exception as e:  # 取得できなければ、出荷額・付加価値額の行を出さない(推測で埋めない)
+        stats["estat_mfg_error"] = str(e)
     return out
+
+
+MFG_SOURCE = "estat_kkj_2025_mfg"
+
+
+def _mfg_value(raw: str | None, unit: int) -> tuple[float | None, bool]:
+    """統計表の値 → (数値, 秘匿か)。秘匿「X」は null にして秘匿の印を返す。該当なし「-」などの記号と欠損も null(秘匿ではない)。"""
+    from pipeline.fetch.estat_api import SUPPRESSED
+    s = (raw or "").strip()
+    if s == SUPPRESSED:
+        return None, True
+    if re.fullmatch(r"-?\d+(\.\d+)?", s):
+        v = float(s) * unit
+        return (int(v) if v == int(v) else v), False
+    return None, False
+
+
+def build_mfg_stats(region: Region, stats: dict) -> list[dict]:
+    """産業中分類別の製造品出荷額等と付加価値額(経済構造実態調査 製造業事業所調査)。
+
+    市区町村別の表にあるのは粗付加価値額で、付加価値額は都道府県・政令指定都市別の表にしか無い。
+    2つを別の項目(gross_value_added_jpy、value_added_jpy)に入れ、公表されていない組み合わせは null のままにする。
+    秘匿(X)は null にし、どの項目が秘匿かを suppressed に残す。秘匿を他の値から逆算したり按分したりはしない。
+    """
+    from pipeline.fetch.estat_api import MFG_YEAR, TABLE_MFG_CITY, TABLE_MFG_PREF, mfg_table
+    prov = {"source_id": MFG_SOURCE, "retrieved_at": TODAY, "is_synthetic": False, "confidence": "official"}
+    y = str(MFG_YEAR)
+    out: dict[tuple, dict] = {}
+
+    def put(area_code, area_name, level, jsic, items, unit, mapping):
+        row = out.setdefault((level, area_code, jsic), {
+            **prov, "area_code": area_code, "area_name": area_name, "area_level": level, "year": MFG_YEAR, "jsic_code": jsic,
+            "establishments": None, "employees": None, "shipments_jpy": None, "value_added_jpy": None, "gross_value_added_jpy": None, "suppressed": []})
+        for label, (field, u) in mapping.items():
+            raw = next((v for k, v in items.items() if k.startswith(label)), None)
+            if raw is None:
+                continue
+            val, secret = _mfg_value(raw, unit if u else 1)
+            if secret and field not in row["suppressed"]:
+                row["suppressed"].append(field)
+            if val is not None:
+                row[field] = val
+
+    # 市区町村別(万円):分類名は「2024000000_2024_13111_大田区_24_金属製品製造業」
+    codes = {region.city_code: ("市", region.name), **{c: ("区", n) for c, n in region.wards.items() if c != region.city_code}}
+    city_map = {"事業所数_合計": ("establishments", 0), "従業者数": ("employees", 0), "製造品出荷額等": ("shipments_jpy", 1), "粗付加価値額": ("gross_value_added_jpy", 1)}
+    pat = re.compile(rf"^\d+_{y}_(\d+)_[^_]+_(\d\d)_")
+    for r in mfg_table(TABLE_MFG_CITY, lambda n: bool((m := pat.match(n)) and (m.group(1) in codes or m.group(1) == "00"))):
+        area, jsic = pat.match(r["name"]).groups()
+        level, name = ("全国", "全国") if area == "00" else codes[area]
+        put("00000" if area == "00" else area, name, level, "E" if jsic == "00" else jsic, r["items"], 10_000, city_map)
+
+    # 都道府県・政令指定都市別(百万円):分類名は「2024000000_2024_24_金属製品製造業_67_川崎市」。地域は名称で照合する
+    pref_map = {"事業所数": ("establishments", 0), "従業者数": ("employees", 0), "製造品出荷額等": ("shipments_jpy", 1), "付加価値額": ("value_added_jpy", 1)}
+    pat2 = re.compile(rf"^\d+_{y}_(\d\d)_.+_\d+_([^_]+)$")
+    target = {"全国計": ("00000", "全国", "全国"), region.name: (region.city_code, region.name, "市")}
+    for r in mfg_table(TABLE_MFG_PREF, lambda n: bool((m := pat2.match(n)) and m.group(2) in target)):
+        jsic, aname = pat2.match(r["name"]).groups()
+        code, name, level = target[aname]
+        put(code, name, level, "E" if jsic == "00" else jsic, r["items"], 1_000_000, pref_map)
+
+    rows = [{**r, "suppressed": sorted(r["suppressed"])} for _, r in sorted(out.items(), key=lambda kv: (["全国", "市", "区"].index(kv[0][0]), kv[0][1], kv[0][2] != "E", kv[0][2]))]
+    mine = [r for r in rows if r["area_level"] != "全国"]
+    stats["mfg_rows"] = len(rows)
+    stats["mfg_rows_local"] = len(mine)
+    stats["mfg_suppressed_rows"] = sum(1 for r in mine if r["suppressed"])
+    stats["mfg_city_E"] = next(({k: r[k] for k in ("establishments", "employees", "shipments_jpy", "value_added_jpy", "gross_value_added_jpy")} for r in mine if r["area_level"] == "市" and r["jsic_code"] == "E"), None)
+    stats["mfg_city_suppressed"] = [r["jsic_code"] for r in mine if r["area_level"] == "市" and r["suppressed"]]
+    return rows
 
 
 def build_zones(region: Region, stats: dict) -> dict:

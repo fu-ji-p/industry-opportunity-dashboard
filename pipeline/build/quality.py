@@ -87,6 +87,27 @@ def _region_section(region, st: dict, L: list[str]) -> None:
     a("")
     a("能力別:" + "、".join(f"{k} {v}" for k, v in sorted(st.get("capability_counts", {}).items(), key=lambda x: -x[1])))
     a("")
+    a("### 産業中分類別の製造品出荷額等・付加価値額")
+    a("")
+    if st.get("estat_mfg_error") or not st.get("mfg_rows"):
+        a(f"データ未取得({st.get('estat_mfg_error', '行なし')})。")
+    else:
+        e = st.get("mfg_city_E") or {}
+        oku = lambda v: "公表なし" if v is None else f"{v / 1e8:,.0f} 億円"  # noqa: E731
+        a("2025年経済構造実態調査(製造業事業所調査)の2024年実績。個人経営の事業所と法人以外の団体の事業所は対象外。")
+        a("")
+        a("| 項目 | 値 |")
+        a("| --- | --- |")
+        a(f"| {loc}の行数(地域全体と区、製造業計と中分類) | {st.get('mfg_rows_local', 0):,} |")
+        a(f"| うち金額が秘匿(X)の行 | {st.get('mfg_suppressed_rows', 0):,} |")
+        a(f"| {region.name}全体で秘匿の中分類 | {'、'.join(st.get('mfg_city_suppressed', [])) or 'なし'} |")
+        a(f"| {region.name} 製造業計の事業所数・従業者数 | {e.get('establishments', 0):,} 事業所・{e.get('employees', 0):,} 人 |")
+        a(f"| {region.name} 製造品出荷額等 | {oku(e.get('shipments_jpy'))} |")
+        a(f"| {region.name} 付加価値額 | {oku(e.get('value_added_jpy'))} |")
+        a(f"| {region.name} 粗付加価値額 | {oku(e.get('gross_value_added_jpy'))} |")
+        a("")
+        a("秘匿の値は null のままにし、`suppressed` に項目名を残している。合計からの逆算や按分はしていない。")
+    a("")
     a("### 5. 従業者数の出どころ")
     a("")
     a("| 出どころ | 事業所数 |")
