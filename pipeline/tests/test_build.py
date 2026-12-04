@@ -133,3 +133,35 @@ def test_real_output_has_no_synthetic_supply():
         ok = sum(1 for e in s["establishments"] if e["geocode_level"] != "区")
         assert ok / n > 0.95
         assert len(ids) == n
+
+
+def test_inference_fi_parsing_and_process_mapping():
+    from pipeline.transform import infer_manufacturing as im
+
+    assert im._fi("B23K 26/00 A") == ("B23K", 26)
+    assert im._fi("Ｂ２９Ｃ４５／１４") == ("B29C", 45)
+    assert im._fi("") == ("", None)
+    assert im._process_caps("B29C", 45) == {"plastic_molding"}
+    assert im._process_caps("B29C", 33) == {"mold"}
+    assert im._process_caps("B23K", 26) == set()  # レーザ加工一般は能力に数えない
+    assert im._process_caps("B23B", 1) == {"machining"}
+    assert "D" not in im.ADOPTED  # 補助金(サポイン・Go-Tech)は採用しない
+
+
+def test_inferred_establishments_are_marked():
+    """推定で載せた事業所は、確度 estimated・専用のソースID・根拠の説明を必ず持つ。能力の根拠も推定になる。"""
+    for rid in ("kawasaki", "ota"):
+        p = OUT / rid / "supply.json"
+        if not p.exists():
+            continue
+        s = read_json(p)
+        inferred = {e["id"] for e in s["establishments"] if e.get("industry_evidence")}
+        for e in s["establishments"]:
+            if e["id"] in inferred:
+                assert e["industry_evidence"] == "公開データからの推定"
+                assert e["source_id"] == "gbizinfo_inferred" and e["confidence"] == "estimated" and e["inference_note"]
+            else:
+                assert e["source_id"] != "gbizinfo_inferred"
+        for c in s["establishment_capabilities"]:
+            if c["source_id"] == "gbizinfo_inferred":
+                assert c["evidence"] == "公開データからの推定" and c["establishment_id"] in inferred and c["confidence"] == "estimated"

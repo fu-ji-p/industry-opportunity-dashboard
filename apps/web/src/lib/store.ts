@@ -15,6 +15,8 @@ export interface MapFilter {
   cert: string;
   subsidy: boolean;
   patent: boolean;
+  /** true で、公開データからの推定で載せた事業所を隠す。古い共有URLには無いので省略可 */
+  noInferred?: boolean;
 }
 export const EMPTY_MAP_FILTER: MapFilter = { caps: [], bands: [], cert: "", subsidy: false, patent: false };
 

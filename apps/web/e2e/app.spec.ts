@@ -53,6 +53,37 @@ test("産業基盤マップ:フィルタで件数が変わり、事業所を選�
   await expect(detail.locator("dd [data-synthetic]").first()).toHaveCount(SYNTHETIC_SUPPLY ? 1 : 0);
 });
 
+test("公開データからの推定で載せた事業所は、凡例・一覧・詳細で推定と分かり、フィルタで外せる", async ({ page }, testInfo) => {
+  const inferred = supply.establishments.filter((e: any) => e.industry_evidence === "公開データからの推定");
+  test.skip(inferred.length === 0, "推定の事業所が無いデータ(合成データなど)では対象外");
+  await open(page);
+  await expect(page.locator('[data-testid="map"][data-ready="true"]')).toBeVisible();
+  await expect(page.getByTestId("inferred-legend")).toContainText("公開データからの推定");
+  await expect(page.getByTestId("inferred-legend")).toContainText(`${inferred.length}件`);
+
+  // 推定の事業所へ地図を寄せ、一覧から選ぶ
+  const target = inferred[0];
+  await page.evaluate(([lon, lat]) => (window as any).__map.jumpTo({ center: [lon, lat], zoom: 17 }), [target.lon, target.lat]);
+  const row = page.getByTestId("est-list").locator("li", { hasText: target.name }).first();
+  await expect(row).toContainText("推定");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: testInfo.outputPath("inferred-map.png") });
+  await row.getByRole("button").click();
+  const detail = page.getByTestId("establishment-detail");
+  await expect(detail.getByTestId("detail-inferred")).toBeVisible();
+  await expect(detail).toContainText("製造業の根拠");
+  await expect(detail).toContainText(target.inference_note);
+  await expect(detail).toContainText("gBizINFO の認定・特許からの推定");
+
+  await detail.getByRole("button", { name: "閉じる" }).click();
+  // 表示を外すと、推定の件数だけ減る
+  await page.getByTestId("show-inferred").uncheck();
+  await expect(page.getByTestId("count-filtered")).toHaveText((TOTAL - inferred.length).toLocaleString("ja-JP"));
+  await expect(page.getByTestId("est-list")).not.toContainText(target.name);
+  await page.getByTestId("filter-reset").click();
+  await expect(page.getByTestId("count-filtered")).toHaveText(TOTAL.toLocaleString("ja-JP"));
+});
+
 test("実データのとき、合成の事業所が残っていない", async ({ page }) => {
   test.skip(SYNTHETIC_SUPPLY, "合成データでビルドしたときは対象外");
   expect(supply.establishments.some((e: any) => e.is_synthetic || /サンプル|架空/.test(e.name + e.address))).toBe(false);

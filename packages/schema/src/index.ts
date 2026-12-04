@@ -77,10 +77,16 @@ export const Establishment = rec({
   /** employees の出どころ(例:PRTR届出の事業所従業員数、厚生年金の被保険者数) */
   employees_basis: z.string().nullable().optional(),
   is_hq: z.boolean(),
+  /** 製造業であること自体が推定の場合だけ入る(業種不明の法人を認定・特許から推定。docs/decisions.md 判断49) */
+  industry_evidence: z.literal("公開データからの推定").optional(),
+  /** 推定の根拠(該当したルールの説明) */
+  inference_note: z.string().optional(),
 });
 export type Establishment = z.infer<typeof Establishment>;
 
-export const Evidence = z.enum(["調査", "名簿", "自社Web", "産業分類からの推定"]);
+export const Evidence = z.enum(["調査", "名簿", "自社Web", "産業分類からの推定", "公開データからの推定"]);
+/** 製造業であること自体を推定で載せている事業所か */
+export const isInferred = (e: { industry_evidence?: string }) => e.industry_evidence === "公開データからの推定";
 export const EstablishmentCapability = rec({
   establishment_id: z.string(),
   capability_id: z.string(),

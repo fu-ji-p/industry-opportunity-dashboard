@@ -16,8 +16,12 @@ export const BASE_STYLE: StyleSpecification = {
 };
 export type Bounds = [[number, number], [number, number]];
 
-/** 形と色、塗り(根拠あり)/輪郭のみ(産業分類からの推定)でマーカー画像を作る */
-export function markerImage(shape: Shape, color: string, hollow: boolean, size = 28): ImageData {
+/** マーカーの描き方。fill = 塗り(根拠あり)、hollow = 輪郭のみ(能力が産業分類からの推定)、inferred = 破線の輪郭+中心点(製造業であること自体が公開データからの推定) */
+export type MarkerVariant = "fill" | "hollow" | "inferred";
+
+/** 形と色、描き方でマーカー画像を作る */
+export function markerImage(shape: Shape, color: string, variant: MarkerVariant, size = 28): ImageData {
+  const hollow = variant !== "fill";
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const g = c.getContext("2d")!;
@@ -35,11 +39,24 @@ export function markerImage(shape: Shape, color: string, hollow: boolean, size =
     case "pentagon": ngon(5, -Math.PI / 2); break;
     case "cross": poly([[-0.3, -1], [0.3, -1], [0.3, -0.3], [1, -0.3], [1, 0.3], [0.3, 0.3], [0.3, 1], [-0.3, 1], [-0.3, 0.3], [-1, 0.3], [-1, -0.3], [-0.3, -0.3]]); break;
   }
-  g.fillStyle = hollow ? "rgba(255,255,255,0.75)" : color;
+  g.fillStyle = variant === "inferred" ? "rgba(255,255,255,0.95)" : hollow ? "rgba(255,255,255,0.75)" : color;
   g.fill();
   g.lineWidth = hollow ? 3 : 1.5;
   g.strokeStyle = hollow ? color : "#ffffff";
+  if (variant === "inferred") {
+    // 白い下地の上に、太い破線の輪郭と中心の点。輪郭のみ(hollow)と小さい表示でも見分けられるようにする
+    g.lineWidth = size / 7;
+    g.setLineDash([size / 5.5, size / 7]);
+    g.lineCap = "butt";
+  }
   g.stroke();
+  if (variant === "inferred") {
+    g.setLineDash([]);
+    g.beginPath();
+    g.arc(m, m, size / 7.5, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+  }
   return g.getImageData(0, 0, size, size);
 }
 

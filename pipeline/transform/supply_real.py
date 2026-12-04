@@ -18,11 +18,13 @@ import yaml
 
 from pipeline.common import CONFIG, MANUAL, RAW, ROOT, TODAY, Region
 from pipeline.fetch import houjin as houjin_fetch
+from pipeline.transform import infer_manufacturing
 from pipeline.transform.geocode import Geocoder, kanji_num, split_ward
 
 csv.field_size_limit(1 << 30)
 DL = RAW / "gbizinfo_dl"
 PROCESSED = ROOT / "data" / "processed"
+INFERRED = "公開データからの推定"  # 判断49。業種不明の法人を認定・特許から製造業と推定した場合の根拠
 
 # PRTR の業種(届出様式の区分) → 日本標準産業分類(第13回改定)の中分類。1対1に対応するものだけ
 PRTR_TO_JSIC = {
@@ -174,8 +176,29 @@ def build_establishments(region: Region, stats: dict) -> dict:
                               "certs": [c.strip() for c in (r.get("certifications") or "").split(";") if c.strip()]})
     stats["manual_list_rows"] = manual_rows
 
-    # 手順5 製造業の絞り込み:業種不明の法人は除外
+    # 手順5 製造業の絞り込み:業種不明の法人は除外。ただし認定・特許から製造業と推定できる法人は、推定と明示して載せる(判断49)
     known = set(mfg) | {c["corp"] for c in cands if c["corp"]}
+    inferred = [x for x in infer_manufacturing.infer(region, known) if set(x["rules"]) & set(infer_manufacturing.ADOPTED) and x["corp"] in houjin]
+    iprov = {"source_id": "gbizinfo_inferred", "retrieved_at": TODAY, "is_synthetic": False, "confidence": "estimated"}
+    for x in inferred:
+        n, b = x["corp"], basic[x["corp"]]
+        rules = [k for k in x["rules"] if k in infer_manufacturing.ADOPTED]
+        extra = {"jsic": "E", "prov": iprov, "caps": x["caps"] if "B" in rules else [], "evidence": INFERRED, "inferred": True,
+                 "note": "/".join(x["detail_by_rule"][k] for k in rules)}
+        rows = [r for r in sites.get(n, []) if sw(r["事業所住所"])[0]]
+        if rows:
+            for r in rows:
+                addr = re.sub(r"[\s　]+", "", r["事業所住所"])
+                cands.append({"src": "gbizinfo_inferred", "corp": n, "name": b["商号または名称"], "site": _nfkc(r["名称"]), "address": addr,
+                              "employees": (_int(r["被保険者数"]) or None), "emp_basis": "厚生年金の被保険者数",
+                              "is_hq": sw(addr) == sw(b["登記住所"]), **extra})
+        else:
+            single = _int(b["従業員数"])
+            cands.append({"src": "gbizinfo_inferred", "corp": n, "name": b["商号または名称"], "site": "", "address": houjin[n]["address"],
+                          "employees": single, "emp_basis": "法人全体の従業員数(gBizINFO)" if single else None, "is_hq": True, **extra})
+    stats["inferred_corps"] = len(inferred)
+    stats["inferred_by_rule"] = {k: sum(1 for x in inferred if k in x["rules"]) for k in infer_manufacturing.ADOPTED}
+    known |= {x["corp"] for x in inferred}
     stats["excluded_unknown_industry"] = sum(1 for n in houjin if n not in known and not basic.get(n, {}).get("事業種目"))
     stats["excluded_non_manufacturing"] = sum(1 for n in houjin if n not in known and basic.get(n, {}).get("事業種目"))
 
@@ -229,7 +252,8 @@ def build_establishments(region: Region, stats: dict) -> dict:
         est.append({**prov, "id": eid, "corporate_number": m["corp"], "name": name, "address": m["address"], "ward": m["ward"],
                     "lat": round(m["lat"], 6), "lon": round(m["lon"], 6), "geocode_level": m["level"], "jsic_code": m["jsic"],
                     "employee_band": _band(m["employees"]), "employees": m["employees"],
-                    "employees_basis": m["emp_basis"] if m["employees"] is not None else None, "is_hq": bool(m["is_hq"])})
+                    "employees_basis": m["emp_basis"] if m["employees"] is not None else None, "is_hq": bool(m["is_hq"]),
+                    **({"industry_evidence": INFERRED, "inference_note": m["note"]} if m.get("inferred") else {})})
         m["id"] = eid
         got: dict[str, dict] = {}
         # 6.5節の優先順:調査 → 名簿・自社Web → 産業分類からの推定。手入力の記載を最優先にする
@@ -250,6 +274,8 @@ def build_establishments(region: Region, stats: dict) -> dict:
             caps.append({"equipment": None, **g, "establishment_id": eid, "capability_id": cid, "capacity_hours_per_year": None})
 
     stats["establishments"] = len(est)
+    stats["inferred_establishments"] = sum(1 for e in est if e.get("industry_evidence") == INFERRED)
+    stats["inferred_with_capability"] = len({c["establishment_id"] for c in caps if c["evidence"] == INFERRED})
     stats["by_source"] = dict(Counter("+".join(sorted(m["srcs"])) for m in merged.values()))
     stats["geocode_levels"] = dict(Counter(e["geocode_level"] for e in est))
     stats["evidence"] = dict(Counter(c["evidence"] for c in caps))

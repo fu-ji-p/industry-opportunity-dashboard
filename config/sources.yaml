@@ -57,6 +57,14 @@ sources:
     coverage_note: 全件CSVのダウンロード機能で取得(基本情報、事業所、補助金、特許、調達、表彰、届出・認定)。事業種目が入っている法人は対象地域の約2%で、製造業と分かる法人だけを掲載。事業所の従業者数には厚生年金の被保険者数を使っており、本社一括適用の法人では全社の人数になる
     is_synthetic: false
     status: 取得済
+  - id: gbizinfo_inferred
+    title: gBizINFO の認定・特許からの推定(製造業)
+    publisher: デジタル庁・経済産業省(推定は本ダッシュボード)
+    url: https://content.info.gbiz.go.jp/api/index.html
+    license: gBizINFO API・データダウンロード利用規約
+    coverage_note: 事業種目が空の法人のうち、経営力向上計画認定の事業分野が製造業のもの、加工方法の登録特許を持つもの、物の登録特許を5件以上持つものを、製造業と推定して掲載(docs/decisions.md 判断49)。開発だけの会社や、工場が域外にある会社が混じる。位置は登記住所のことが多い
+    is_synthetic: false
+    status: 取得済
   - id: prtr
     title: PRTR個別事業所データ(2024年度排出分)
     publisher: 環境省・経済産業省

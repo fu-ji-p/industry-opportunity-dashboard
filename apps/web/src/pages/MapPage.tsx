@@ -1,7 +1,8 @@
 import { locationQuotient } from "@kid/engine";
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MapView, markerImage } from "../components/MapView";
+import { isInferred } from "@kid/schema";
+import { MapView, markerImage, type MarkerVariant } from "../components/MapView";
 import { Chart, NoData, Panel, SampleBadge, V } from "../components/ui";
 import { capStyle, type EstablishmentView } from "../lib/data";
 import { num, provOf, roadEstimate, AVG_SPEED_KMH, ROAD_FACTOR } from "../lib/format";
@@ -28,9 +29,12 @@ const CONNECT_CATS = ["需要地", "港湾", "空港", "IC", "貨物駅"];
 
 type LayerKey = "est" | "towns" | "用途地域" | "工業用地" | "土地利用転換" | "rd" | "logi" | "edu";
 
-function iconUrl(index: number, hollow: boolean) {
-  const s = capStyle(index);
-  const img = markerImage(s.shape, s.color, hollow, 20);
+const VARIANT_KEY: Record<MarkerVariant, string> = { fill: "f", hollow: "h", inferred: "i" };
+const NONE_COLOR = "#888888";
+const NONE_INFERRED_COLOR = "#3d3d3d"; // 能力不明かつ推定。灰色の輪郭のみ(能力不明)と区別できる濃さにする
+
+function iconUrl(shape: Parameters<typeof markerImage>[0], color: string, variant: MarkerVariant) {
+  const img = markerImage(shape, color, variant, 20);
   const c = document.createElement("canvas");
   c.width = c.height = 20;
   c.getContext("2d")!.putImageData(img, 0, 0);
@@ -47,7 +51,9 @@ export function MapPage() {
   const [bounds, setBounds] = useState<maplibregl.LngLatBounds | null>(null);
   const caps = d.reference.capabilities;
   const capIndex = useMemo(() => new Map(caps.map((c, i) => [c.id, i])), [caps]);
-  const icons = useMemo(() => caps.map((_, i) => ({ fill: iconUrl(i, false), hollow: iconUrl(i, true) })), [caps]);
+  const icons = useMemo(() => caps.map((_, i) => { const s = capStyle(i); return { fill: iconUrl(s.shape, s.color, "fill"), hollow: iconUrl(s.shape, s.color, "hollow"), inferred: iconUrl(s.shape, s.color, "inferred") }; }), [caps]);
+  const noneIcons = useMemo(() => ({ hollow: iconUrl("circle", NONE_COLOR, "hollow"), inferred: iconUrl("circle", NONE_INFERRED_COLOR, "inferred") }), []);
+  const inferredTotal = useMemo(() => d.establishments.filter(isInferred).length, [d]);
   const standards = useMemo(() => [...new Set(d.supply.certifications.map((c) => c.standard))].sort(), [d]);
   const estLayer = d.reference.layers["establishments"];
   const estProv = provOf(d.sources, d.supply.establishments[0]);
@@ -61,6 +67,7 @@ export function MapPage() {
     if (mapFilter.cert && !e.certs.some((c) => c.standard === mapFilter.cert)) return false;
     if (mapFilter.subsidy && !e.subsidies) return false;
     if (mapFilter.patent && !e.patents) return false;
+    if (mapFilter.noInferred && isInferred(e)) return false;
     return true;
   }), [d, wards, mapFilter]);
 
@@ -70,10 +77,10 @@ export function MapPage() {
     type: "FeatureCollection" as const,
     features: filtered.map((e) => {
       const p = primary(e);
-      const hollow = p?.evidence === "産業分類からの推定";
+      const v = VARIANT_KEY[isInferred(e) ? "inferred" : p?.evidence === "産業分類からの推定" ? "hollow" : "fill"];
       return {
         type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [e.lon, e.lat] },
-        properties: { id: e.id, icon: p ? `cap-${p.capability_id}-${hollow ? "h" : "f"}` : "cap-none", size: BAND_SIZE[e.employee_band] },
+        properties: { id: e.id, icon: p ? `cap-${p.capability_id}-${v}` : isInferred(e) ? "cap-none-i" : "cap-none", size: isInferred(e) ? Math.max(0.62, BAND_SIZE[e.employee_band]) : BAND_SIZE[e.employee_band] },
       };
     }),
   }), [filtered, primary]);
@@ -92,10 +99,10 @@ export function MapPage() {
   const onReady = useCallback((map: MlMap) => {
     caps.forEach((c, i) => {
       const s = capStyle(i);
-      map.addImage(`cap-${c.id}-f`, markerImage(s.shape, s.color, false));
-      map.addImage(`cap-${c.id}-h`, markerImage(s.shape, s.color, true));
+      for (const v of ["fill", "hollow", "inferred"] as const) map.addImage(`cap-${c.id}-${VARIANT_KEY[v]}`, markerImage(s.shape, s.color, v));
     });
-    map.addImage("cap-none", markerImage("circle", "#888888", true));
+    map.addImage("cap-none", markerImage("circle", NONE_COLOR, "hollow"));
+    map.addImage("cap-none-i", markerImage("circle", NONE_INFERRED_COLOR, "inferred"));
     map.addSource("towns", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "towns-fill", type: "fill", source: "towns", paint: { "fill-color": "#ffffff", "fill-opacity": 0.6 } });
     map.addLayer({ id: "towns-line", type: "line", source: "towns", paint: { "line-color": "#8a99ad", "line-width": 0.4 } });
@@ -226,7 +233,13 @@ export function MapPage() {
               </li>
             ))}
           </ul>
-          <p className="note"><img src={icons[0].fill} alt="塗りつぶし" width={14} height={14} /> 根拠あり(調査・名簿・自社Web) <img src={icons[0].hollow} alt="輪郭のみ" width={14} height={14} /> 産業分類からの推定。大きさは従業者規模。</p>
+          <p className="note"><img src={icons[0].fill} alt="塗りつぶし" width={14} height={14} /> 根拠あり(調査・名簿・自社Web) <img src={icons[0].hollow} alt="輪郭のみ" width={14} height={14} /> 能力が産業分類からの推定。大きさは従業者規模。</p>
+          {inferredTotal > 0 && (
+            <div data-testid="inferred-legend">
+              <p className="note"><img src={noneIcons.inferred} alt="破線の輪郭と中心の点" width={14} height={14} /> <img src={icons[0].inferred} alt="" width={14} height={14} /> 破線+中心の点は、製造業であること自体が<b>公開データからの推定</b>(認定・特許から判定。{num(inferredTotal)}件)。開発だけの会社や、工場が{d.region.local_label}に無い会社が混じります。</p>
+              <label className="check"><input type="checkbox" checked={!mapFilter.noInferred} onChange={(e) => set({ mapFilter: { ...mapFilter, noInferred: !e.target.checked } })} data-testid="show-inferred" />推定の事業所を表示</label>
+            </div>
+          )}
           <h3>従業者規模</h3>
           <div className="chips">{BANDS.map((b) => <button type="button" key={b} className={"chip" + (mapFilter.bands.includes(b) ? " on" : "")} aria-pressed={mapFilter.bands.includes(b)} onClick={() => toggle("bands", b)}>{b}人</button>)}</div>
           <h3>保有認証</h3>
@@ -243,10 +256,11 @@ export function MapPage() {
       <aside className="side right">
         {sel ? (
           <Panel title="事業所の詳細" prov={provOf(d.sources, sel)} testId="establishment-detail" actions={<button type="button" className="link" onClick={() => set({ selectedEstablishment: null })}>閉じる</button>}>
-            <h3 data-testid="detail-name">{sel.name}</h3>
+            <h3 data-testid="detail-name">{sel.name}{isInferred(sel) && <span className="badge estimate" data-testid="detail-inferred" title="業種の届出が無く、認定・特許の情報から製造業と推定した事業所">推定</span>}</h3>
             <dl className="detail">
+              {isInferred(sel) && <><dt>製造業の根拠</dt><dd>{sel.industry_evidence}<span className="ev">{sel.inference_note}</span></dd></>}
               <dt>所在地</dt><dd>{sel.address}(位置の精度:{sel.geocode_level})</dd>
-              <dt>能力</dt><dd><ul>{sel.caps.map((c) => <li key={c.capability_id}>{d.capabilities.get(c.capability_id)?.name}<span className="ev">根拠:{c.evidence}</span></li>)}</ul></dd>
+              <dt>能力</dt><dd>{!sel.caps.length && "—"}<ul>{sel.caps.map((c) => <li key={c.capability_id}>{d.capabilities.get(c.capability_id)?.name}<span className="ev">根拠:{c.evidence}</span></li>)}</ul></dd>
               <dt>主要設備</dt><dd>{sel.caps.filter((c) => c.equipment).map((c) => c.equipment).join("、") || "—"}</dd>
               <dt>従業者規模</dt><dd><V prov={provOf(d.sources, sel)}>{sel.employee_band === "不明" ? "不明" : `${sel.employee_band}人`}{sel.employees != null ? `(${num(sel.employees)}人)` : ""}</V>{sel.employees_basis ? <span className="ev">{sel.employees_basis}</span> : null}</dd>
               <dt>認証</dt><dd>{sel.certs.map((c) => c.standard).join("、") || "—"}</dd>
@@ -270,6 +284,7 @@ export function MapPage() {
         ) : (
           <Panel title="集計(表示範囲内)" prov={estProv} testId="map-summary">
             <p className="kpi"><V prov={estProv}><b data-testid="count-in-view">{num(inView.length)}</b> 事業所</V><span className="muted">/絞り込み後の全体 <span data-testid="count-filtered">{num(filtered.length)}</span></span></p>
+            {inferredTotal > 0 && <p className="note" data-testid="inferred-in-view">うち公開データからの推定 {num(inView.filter(isInferred).length)} 事業所</p>}
             <h3>能力別件数</h3>
             <Chart option={barOption} height={300} testId="cap-bar" />
             <h3>特化係数(全国比){statProv.synthetic && <SampleBadge />}</h3>
@@ -283,7 +298,7 @@ export function MapPage() {
         <Panel title="事業所の一覧(表示範囲内)" prov={estProv}>
           <ul className="estlist" data-testid="est-list">
             {inView.slice(0, 40).map((e) => (
-              <li key={e.id}><button type="button" className={"link" + (e.id === selectedEstablishment ? " cur" : "")} onClick={() => set({ selectedEstablishment: e.id })}>{e.name}</button><span className="muted"> {e.ward}・{e.employee_band}人</span></li>
+              <li key={e.id}><button type="button" className={"link" + (e.id === selectedEstablishment ? " cur" : "")} onClick={() => set({ selectedEstablishment: e.id })}>{e.name}</button>{isInferred(e) && <span className="badge estimate">推定</span>}<span className="muted"> {e.ward}・{e.employee_band}人</span></li>
             ))}
           </ul>
           {inView.length > 40 && <p className="note">ほか {num(inView.length - 40)} 件。地図を拡大するか、フィルタで絞り込んでください。</p>}
