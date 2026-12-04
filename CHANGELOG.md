@@ -6,6 +6,13 @@
 - 画面や機能、テーマ、データソースの追加:マイナー(0.1.0 → 0.2.0)
 - スキーマや共有URLの互換性が崩れる変更:メジャー
 
+## v0.5.1(2026-12-05)
+
+リポジトリ名を `industry-opportunity-dashboard` に変更(対象が川崎市だけではなくなったため)。
+
+- 公開サイトの URL は https://fu-ji-p.github.io/industry-opportunity-dashboard/ になる。旧 URL(`…/kawasaki-industry-dashboard/`)は転送されず、以前の共有URLは開けなくなる
+- `package.json` の名前を合わせた。画面とデータの変更はなし。地域の ID(`kawasaki`、`ota`)は変えていない
+
 ## v0.5.0(2026-12-05)
 
 産業中分類別の製造品出荷額等・付加価値額を画面に表示(v0.4.0 で取り込んだデータ)。
