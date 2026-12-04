@@ -52,6 +52,7 @@ export function MapPage() {
   const caps = d.reference.capabilities;
   const capIndex = useMemo(() => new Map(caps.map((c, i) => [c.id, i])), [caps]);
   const icons = useMemo(() => caps.map((_, i) => { const s = capStyle(i); return { fill: iconUrl(s.shape, s.color, "fill"), hollow: iconUrl(s.shape, s.color, "hollow"), inferred: iconUrl(s.shape, s.color, "inferred") }; }), [caps]);
+  const noCapTotal = useMemo(() => d.establishments.filter((e) => !e.caps.length && !isInferred(e)).length, [d]);
   const noneIcons = useMemo(() => ({ hollow: iconUrl("circle", NONE_COLOR, "hollow"), inferred: iconUrl("circle", NONE_INFERRED_COLOR, "inferred") }), []);
   const inferredTotal = useMemo(() => d.establishments.filter(isInferred).length, [d]);
   const standards = useMemo(() => [...new Set(d.supply.certifications.map((c) => c.standard))].sort(), [d]);
@@ -236,6 +237,7 @@ export function MapPage() {
             ))}
           </ul>
           <p className="note"><img src={icons[0].fill} alt="塗りつぶし" width={14} height={14} /> 根拠あり(調査・名簿・自社Web) <img src={icons[0].hollow} alt="輪郭のみ" width={14} height={14} /> 能力が産業分類からの推定。大きさは従業者規模。</p>
+          {noCapTotal > 0 && <p className="note" data-testid="nocap-legend"><img src={noneIcons.hollow} alt="灰色の輪郭のみの丸" width={14} height={14} /> 灰色の○は、能力カテゴリが付いていない事業所({num(noCapTotal)}件)。製造業ではあるが、どの能力に当たるかを示す情報が無いもの。</p>}
           {inferredTotal > 0 && (
             <div data-testid="inferred-legend">
               <p className="note"><img src={noneIcons.inferred} alt="破線の輪郭と中心の点" width={14} height={14} /> <img src={icons[0].inferred} alt="" width={14} height={14} /> 破線+中心の点は、製造業であること自体が<b>公開データからの推定</b>(認定・特許から判定。{num(inferredTotal)}件)。開発だけの会社や、工場が{d.region.local_label}に無い会社が混じります。</p>

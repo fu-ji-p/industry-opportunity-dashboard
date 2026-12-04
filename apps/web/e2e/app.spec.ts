@@ -425,3 +425,11 @@ test("出荷額・付加価値額:中分類別の表が出て、秘匿は「秘�
   await page.getByTestId("output-csv").click();
   expect((await dl).suggestedFilename()).toMatch(/^mfg_output_.+\.csv$/);
 });
+
+test("能力カテゴリが付いていない事業所(灰色の○)の説明が凡例にある", async ({ page }) => {
+  await open(page);
+  const capped = new Set((supply.establishment_capabilities as any[]).map((c) => c.establishment_id));
+  const n = (supply.establishments as any[]).filter((e) => !capped.has(e.id) && e.industry_evidence !== "公開データからの推定").length;
+  if (n === 0) { await expect(page.getByTestId("nocap-legend")).toHaveCount(0); return; }
+  await expect(page.getByTestId("nocap-legend")).toContainText(`${n.toLocaleString("ja-JP")}件`);
+});
