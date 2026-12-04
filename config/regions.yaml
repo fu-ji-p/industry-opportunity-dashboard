@@ -5,6 +5,7 @@
 #   address_city     住所で区名の前に付く市名(特別区は空)
 #   bounds           地図の初期表示範囲 [[西, 南], [東, 北]]
 #   zones_redistributable  国土数値情報 用途地域(A29)を公開版に載せてよいか(市区町村別の利用条件による)
+#   zones_note       その地域の利用条件。画面の「データについて」と用途地域の各区画に出す
 regions:
   - id: kawasaki
     name: 川崎市
@@ -36,5 +37,5 @@ regions:
       "13111": 大田区
     bounds: [[139.64, 35.52], [139.83, 35.62]]
     surrounding: 東京都(大田区以外)、川崎市、横浜市
-    zones_redistributable: false
-    zones_note: 大田区分は「条件を付して公開可(有償利用不可)。詳細は自治体へ照会」のため、区に確認するまで公開版に載せていない
+    zones_redistributable: true   # 発注者の判断で掲載(docs/decisions.md 判断48)。条件は下のとおり
+    zones_note: 大田区分は「条件を付して公開可(有償利用不可)」。有償の用途には使えない

@@ -374,7 +374,7 @@ def build_zones(region: Region, stats: dict) -> dict:
         for i, (row, a) in enumerate(zip(d.itertuples(), area), 1):
             feats.append({"type": "Feature", "geometry": json.loads(gpd.GeoSeries([row.geometry]).to_json())["features"][0]["geometry"],
                           "properties": {**kp, "id": f"yoto-{i:03d}", "category": "用途地域", "name": row.A29_005,
-                                         "attributes": {"面積ha": round(a / 10000, 1), "年度": 2019}}})
+                                         "attributes": {"面積ha": round(a / 10000, 1), "年度": 2019, "利用条件": region.zones_note}}})
     # 工業用地(L05)は使用許諾が「非商用」で複製物の再配布ができないため、配信ファイルには入れない。
     # 手元だけで見る場合は環境変数 KID_INCLUDE_L05=1 を付けて実行する(その出力は公開しないこと)
     l05 = RAW / "ksj" / "L05" / "L05-1-09_14-g_IndustrialComplex.shp"

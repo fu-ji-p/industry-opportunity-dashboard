@@ -95,7 +95,7 @@ def reference(region: Region, supply_mode: str, supply: dict, zones: dict | None
         layers = {
             "establishments": real(bool(supply["establishments"]), "gbizinfo", "gBizINFOで業種が製造業の法人と、PRTR届出の製造事業所。業種不明の法人は載せていない"),
             "town_stats": real(has("町丁"), "estat_census_2021_town"),
-            "zones": real(bool(cats), "ksj", (f"用途地域は国土数値情報に収録があるが、{region.zones_note}。" if zones_withheld else "用途地域(工業系3種)のみ。")
+            "zones": real(bool(cats), "ksj", (f"用途地域は国土数値情報に収録があるが、{region.zones_note}。" if zones_withheld else f"用途地域(工業系3種)のみ。{region.zones_note}。")
                           + "工業用地は国土数値情報の使用許諾(非商用・再配布不可)のため公開版に載せていない。土地利用転換エリアはデータ未取得(公表資料の図面からの手入力が必要)"),
             "specialization": real(has("市", True) and has("全国", True), "estat_census_2021_city"),
             "workforce": real(has("区"), "estat_census_2021_city", "令和3年経済センサスの区別・製造業従業者数(従業地ベース)"),

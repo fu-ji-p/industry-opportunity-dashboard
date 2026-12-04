@@ -307,9 +307,17 @@ test("対象地域をタブで切り替えると、供給側のデータと表�
   expect(center.lng).toBeGreaterThan(139.66);
   expect(center.lat).toBeGreaterThan(35.52);
   expect(center.lat).toBeLessThan(35.62);
-  if (!otaSupply.establishments.every((e: any) => e.is_synthetic)) {
-    // 大田区の用途地域は利用条件の確認が済むまで載せていない
-    await expect(page.getByTestId("zone-missing-用途地域")).toBeVisible();
+  // 用途地域は、配信ファイルに大田区の区画があれば表示でき、無ければ「データ未取得」と出る
+  const otaZones = readData("ota/zones.geojson").features.filter((f: any) => f.properties.category === "用途地域");
+  await expect(page.getByTestId("zone-missing-用途地域")).toHaveCount(otaZones.length ? 0 : 1);
+  if (otaZones.length) {
+    await page.getByTestId("layer-用途地域").check();
+    const shown = await page.evaluate(async () => {
+      const map = (window as any).__map;
+      await new Promise((r) => (map.loaded() ? r(null) : map.once("idle", r)));
+      return map.querySourceFeatures("zones").length;
+    });
+    expect(shown).toBeGreaterThan(0);
   }
 
   await page.getByRole("link", { name: "機会・ギャップ" }).click();
