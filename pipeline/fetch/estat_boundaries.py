@@ -6,7 +6,7 @@ import zipfile
 
 import requests
 
-from pipeline.common import RAW, USER_AGENT, WARDS
+from pipeline.common import RAW, USER_AGENT, Region, load_regions
 
 URL = (
     "https://www.e-stat.go.jp/gis/statmap-search/data"
@@ -15,10 +15,10 @@ URL = (
 DEST = RAW / "estat_boundary"
 
 
-def fetch(force: bool = False) -> list[str]:
+def fetch(region: Region, force: bool = False) -> list[str]:
     DEST.mkdir(parents=True, exist_ok=True)
     done = []
-    for code in WARDS:
+    for code in region.wards:
         shp = DEST / f"r2ka{code}.shp"
         if shp.exists() and not force:
             done.append(code)
@@ -39,4 +39,5 @@ def fetch(force: bool = False) -> list[str]:
 
 
 if __name__ == "__main__":
-    print("取得した区:", fetch())
+    for r in load_regions():
+        print(r.name, "取得した区:", fetch(r))

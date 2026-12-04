@@ -12,7 +12,7 @@ export function SupplyChainPage() {
   const e = useEngine();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const tree = useMemo(() => (e ? buildTree(e.result, e.theme, { capability: e.capName }) : []), [e]);
-  const sankey = useMemo(() => (e ? buildSankey(e.result, e.theme, e.yearIndex, s.mode === "value" ? "value" : "hours", { capability: e.capName }) : null), [e, s.mode]);
+  const sankey = useMemo(() => (e ? buildSankey(e.result, e.theme, e.yearIndex, s.mode === "value" ? "value" : "hours", { capability: e.capName, local: e.data.region.local_label }) : null), [e, s.mode]);
   const option = useMemo(() => {
     if (!sankey || !e) return {};
     const fmt = (v: number) => (s.mode === "value" ? yen(v) : hours(v)) + (e.prov.synthetic ? "(サンプル値)" : "");
@@ -53,7 +53,7 @@ export function SupplyChainPage() {
       <Panel title={`サンキー図(${years[i]}年、${isValue ? "金額" : "必要工程時間"})`} prov={e.prov} testId="sankey-panel" actions={yearSel}>
         <div className="sankeyhead"><span>需要家</span><span>製品</span><span>部品群</span><span>能力カテゴリ</span><span>供給地域</span></div>
         {sankey && sankey.links.length ? <Chart option={option} height={460} testId="sankey" /> : <p className="note">{years[i]}年は需要がありません。</p>}
-        <p className="note">市内分は「獲得可能な需要 × 市内の充足率」。残りは部品ごとの調達先比率で周辺圏・国内・海外に按分。数量表示では部品の単位が混ざるため、必要工程時間で表しています。</p>
+        <p className="note">{e.data.region.local_label}分は「獲得可能な需要 × {e.data.region.local_label}の充足率」。残りは部品ごとの調達先比率で周辺圏・国内・海外に按分。数量表示では部品の単位が混ざるため、必要工程時間で表しています。</p>
       </Panel>
       <Panel title={`階層ツリー(${isValue ? "金額" : "数量"})`} prov={e.prov} testId="tree-panel"
         actions={<><button type="button" className="link" onClick={() => setOpen(new Set(allIds()))} data-testid="tree-expand">すべて開く</button><button type="button" className="link" onClick={() => setOpen(new Set())}>閉じる</button></>}>

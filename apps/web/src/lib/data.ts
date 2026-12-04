@@ -1,6 +1,6 @@
 import {
-  PilotData, Reference, SupplyData, ThemeData, ThemeIndex, TownCollection, ZoneCollection, EMPLOYEE_BAND_MID,
-  type Capability, type Certification, type Establishment, type EstablishmentCapability, type Source,
+  PilotData, Reference, RegionIndex, SupplyData, ThemeData, ThemeIndex, TownCollection, ZoneCollection, EMPLOYEE_BAND_MID,
+  type Capability, type Certification, type Establishment, type EstablishmentCapability, type RegionInfo, type Source,
 } from "@kid/schema";
 
 export interface EstablishmentView extends Establishment {
@@ -11,7 +11,12 @@ export interface EstablishmentView extends Establishment {
   employeesEst: number;
 }
 
+/** 画面が使うデータ。表示中の対象地域の供給側と、地域共通のテーマ・実証を合わせたもの */
 export interface AppData {
+  /** 表示中の対象地域 */
+  region: RegionInfo;
+  /** 対象地域の一覧(タブの並び順) */
+  regions: RegionIndex;
   reference: Reference;
   supply: SupplyData;
   towns: TownCollection;
@@ -31,13 +36,33 @@ async function get<T>(file: string, schema: { parse: (x: unknown) => T }): Promi
   return schema.parse(await res.json());
 }
 
-export async function loadData(): Promise<AppData> {
-  const [reference, supply, towns, zones, pilots, themeIndex] = await Promise.all([
-    get("reference.json", Reference), get("supply.json", SupplyData), get("towns.geojson", TownCollection),
-    get("zones.geojson", ZoneCollection), get("pilots.json", PilotData), get("themes/index.json", ThemeIndex),
+interface Shared { regions: RegionIndex; pilots: PilotData; themeIndex: ThemeIndex; themes: Record<string, ThemeData> }
+let shared: Promise<Shared> | undefined;
+/** 地域共通のデータ(対象地域の一覧、テーマ、実証)。1回だけ読む */
+function loadShared(): Promise<Shared> {
+  shared ??= (async () => {
+    const [regions, pilots, themeIndex] = await Promise.all([get("regions.json", RegionIndex), get("pilots.json", PilotData), get("themes/index.json", ThemeIndex)]);
+    const themes: Record<string, ThemeData> = {};
+    await Promise.all(themeIndex.map(async (t) => { themes[t.id] = await get(t.file, ThemeData); }));
+    return { regions, pilots, themeIndex, themes };
+  })();
+  return shared;
+}
+
+const cache = new Map<string, Promise<AppData>>();
+/** 対象地域のデータを読む。regionId が一覧に無ければ先頭の地域。読んだ地域は保持し、切り替え時に読み直さない */
+export async function loadData(regionId?: string | null): Promise<AppData> {
+  const sh = await loadShared();
+  const region = sh.regions.find((r) => r.id === regionId) ?? sh.regions[0];
+  if (!cache.has(region.id)) cache.set(region.id, loadRegion(sh, region));
+  try { return await cache.get(region.id)!; } catch (e) { cache.delete(region.id); throw e; }
+}
+
+async function loadRegion(sh: Shared, region: RegionInfo): Promise<AppData> {
+  const dir = region.id + "/";
+  const [reference, supply, towns, zones] = await Promise.all([
+    get(dir + "reference.json", Reference), get(dir + "supply.json", SupplyData), get(dir + "towns.geojson", TownCollection), get(dir + "zones.geojson", ZoneCollection),
   ]);
-  const themes: Record<string, ThemeData> = {};
-  await Promise.all(themeIndex.map(async (t) => { themes[t.id] = await get(t.file, ThemeData); }));
 
   const capsOf = new Map<string, EstablishmentCapability[]>();
   for (const c of supply.establishment_capabilities) capsOf.set(c.establishment_id, [...(capsOf.get(c.establishment_id) ?? []), c]);
@@ -59,7 +84,7 @@ export async function loadData(): Promise<AppData> {
     employeesEst: e.employees ?? EMPLOYEE_BAND_MID[e.employee_band],
   }));
   return {
-    reference, supply, towns, zones, pilots, themeIndex, themes, establishments,
+    region, regions: sh.regions, reference, supply, towns, zones, pilots: sh.pilots, themeIndex: sh.themeIndex, themes: sh.themes, establishments,
     sources: new Map(reference.sources.map((s) => [s.id, s])),
     capabilities: new Map(reference.capabilities.map((c) => [c.id, c])),
   };
@@ -72,4 +97,3 @@ export type Shape = (typeof SHAPES)[number];
 export function capStyle(index: number): { color: string; shape: Shape } {
   return { color: PALETTE[index % 7], shape: SHAPES[(index % 7 + Math.floor(index / 7) * 3) % 7] };
 }
-export const WARDS = ["川崎区", "幸区", "中原区", "高津区", "宮前区", "多摩区", "麻生区"] as const;

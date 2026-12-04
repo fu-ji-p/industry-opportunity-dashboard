@@ -1,8 +1,8 @@
-# 川崎市 産業機会ダッシュボード
+# 川崎市・大田区 産業機会ダッシュボード
 
-川崎市の製造業の供給能力を地図で示し、需要シナリオを動かすと「何を・どれだけ・どこで作る必要があり、市内で何が足りないか」を数量と金額で出す静的Webダッシュボードです。仕様は [SPEC.md](SPEC.md)。
+対象地域(川崎市、東京都大田区)の製造業の供給能力を地図で示し、需要シナリオを動かすと「何を・どれだけ・どこで作る必要があり、地域内で何が足りないか」を数量と金額で出す静的Webダッシュボードです。対象地域は画面上部のタブで切り替えます。仕様は [SPEC.md](SPEC.md)(川崎市を対象に書かれたもので、大田区は v0.2.0 で追加)。
 
-**現在の状態(2026-12-04)**:フェーズ0〜5の受け入れ基準を満たしています。供給側(事業所、統計、用途地域)は実データ、需要側(数量、部品構成、単価、工程時間、内製比率)はサンプル値が中心です。公開データで業種が分かる事業所しか載せていないため、市内製造業事業所に対するカバー率は約9%です([docs/data-quality.md](docs/data-quality.md))。詳細は [docs/phase-status.md](docs/phase-status.md)。
+**現在の状態(2026-12-04)**:フェーズ0〜5の受け入れ基準を満たしています。供給側(事業所、統計、用途地域)は実データ、需要側(数量、部品構成、単価、工程時間、内製比率)はサンプル値が中心です。公開データで業種が分かる事業所しか載せていないため、製造業事業所に対するカバー率は川崎市で約9%、大田区で約6%です([docs/data-quality.md](docs/data-quality.md))。詳細は [docs/phase-status.md](docs/phase-status.md)。
 
 ## セットアップ
 
@@ -46,7 +46,7 @@ npm run e2e              # 画面テスト(Playwright。初回は npx playwright
 
 ```text
 apps/web/            フロントエンド(Vite + React + MapLibre + ECharts + Zustand)
-  public/data/       パイプラインの成果物(JSON、GeoJSON)
+  public/data/       パイプラインの成果物(JSON、GeoJSON)。供給側は地域ごとのフォルダ(kawasaki/、ota/)、テーマと実証は共通
   e2e/               Playwright のテスト
 packages/schema/     Zod スキーマ(6章の全エンティティ)。パイプライン出力と画面入力を同じ定義で検証
 packages/engine/     計算エンジン(7章)と単体テスト
@@ -54,8 +54,8 @@ pipeline/            Python パイプライン(fetch → transform → build)
 data/raw/            取得した原データ(git管理外)
 data/manual/         手入力CSV
 data/synthetic/      合成データ
-config/              capabilities.yaml、scoring.yaml、sources.yaml、themes/*.yaml
-data/processed/      名寄せの判断ログ
+config/              regions.yaml(対象地域)、capabilities.yaml、scoring.yaml、sources.yaml、themes/*.yaml
+data/processed/      名寄せの判断ログ(地域ごと)
 docs/                data-availability.md、data-quality.md、assumptions-to-review.md、decisions.md、phase-status.md、manual-input.md、survey-template.md
 ```
 
@@ -65,18 +65,18 @@ docs/                data-availability.md、data-quality.md、assumptions-to-rev
 make data
 ```
 
-1コマンドで次を順に行います(SPEC 9章の手順1〜11)。取得済みのファイルは `data/raw/` のものを使うので、2回目以降は1分ほどで終わります。初回は gBizINFO の全件CSV(合計約650MB)を取得するため10分前後かかります。
+1コマンドで、対象地域(`config/regions.yaml`)ごとに次を順に行います(SPEC 9章の手順1〜11)。取得済みのファイルは `data/raw/` のものを使うので、2回目以降は1分ほどで終わります。初回は gBizINFO の全件CSV(合計約650MB)と法人番号の全件データ(神奈川県・東京都)を取得するため10分前後かかります。
 
 | 手順 | 内容 | 入力 |
 | --- | --- | --- |
-| 1 | 川崎市7区の現存法人を抽出 | 法人番号公表サイト 全件データ(神奈川県) |
+| 1 | 対象地域の現存法人を抽出 | 法人番号公表サイト 全件データ(神奈川県、東京都) |
 | 2 | 業種、従業員数、事業所、補助金、特許、調達、表彰、認定を法人番号で結合 | gBizINFO 全件CSV(`GBIZINFO_API_TOKEN`) |
 | 3 | 製造拠点の補完 | PRTR個別事業所データ、`data/manual/establishments.csv` |
-| 4〜5 | 名寄せ、製造業の絞り込み(業種不明は除外) | 判断は `data/processed/dedupe_log.csv` |
+| 4〜5 | 名寄せ、製造業の絞り込み(業種不明は除外) | 判断は `data/processed/{地域id}/dedupe_log.csv` |
 | 6 | ジオコーディング(手元で照合) | 位置参照情報 |
 | 7 | 能力カテゴリの付与(根拠つき) | `config/capabilities.yaml` |
 | 8 | 地域統計 | e-Stat API(`ESTAT_APP_ID`)、経済センサス町丁別 |
-| 9 | 用途地域(工業系)。工業用地データは再配布不可のため公開版に載せない | 国土数値情報 |
+| 9 | 用途地域(工業系)。利用条件は市区町村ごとに違い、公開版に載せているのは川崎市分だけ。工業用地データは再配布不可のため載せない | 国土数値情報 |
 | 10 | 需要テーマと手入力CSVの検証・出力 | `config/themes/*.yaml`、`data/manual/*.csv` |
 | 11 | 品質レポート | → `docs/data-quality.md`、`docs/assumptions-to-review.md` |
 
@@ -85,6 +85,17 @@ make data
 - 出典の台帳は `config/sources.yaml`。ここに書いた内容が「データについて」ページに出ます。
 - 合成データに戻すときは `make synthetic`(乱数の種を固定しているので結果は毎回同じ)。
 - テストは `make synthetic` と `make data` のどちらの後でも通ります。
+
+## 対象地域の追加
+
+対象地域は `config/regions.yaml` で定義しています。1件足して `make data` を実行すると、画面上部のタブに現れます。
+
+- 必要な項目は、都道府県・市区町村コード、地域フィルタに出す区、住所の書き出し(市名)、地図の表示範囲です。書き方はファイル冒頭の説明を参照してください。
+- 新しい区名を使うときは `packages/schema/src/index.ts` の `Ward` にも足します。
+- 拠点・インフラは `data/manual/facilities.csv` の `region` 列で地域を分けます(`*` は全地域共通)。
+- 国土数値情報の用途地域は、市区町村別の利用条件を確認してから `zones_redistributable` を `true` にしてください。`false` の地域は公開版に載りません。
+- 需要テーマ(`config/themes/`)と実証フィールドは地域共通です。供給側(事業所、統計、用途地域、拠点)だけが地域ごとに切り替わり、地域をまたいだ合算はしません。
+- 共有URLには対象地域が入ります。`?region=ota` のように最初に開く地域を指定することもできます。
 
 ## テーマの追加
 
@@ -102,8 +113,8 @@ PDFやWebページからの転記は人が行い、`data/manual/` のCSV(UTF-8�
 
 | ファイル | 内容 |
 | --- | --- |
-| `establishments.csv` | 事業所の名簿・調査結果(能力カテゴリ、設備、認証)。カバー率を上げる主な手段 |
-| `facilities.csv` | 拠点・インフラ(研究開発、支援、港湾、IC、空港、貨物駅、教育、需要地) |
+| `establishments.csv` | 事業所の名簿・調査結果(能力カテゴリ、設備、認証)。カバー率を上げる主な手段。住所で対象地域を判定する |
+| `facilities.csv` | 拠点・インフラ(研究開発、支援、港湾、IC、空港、貨物駅、教育、需要地)。`region` 列で対象地域を分ける |
 | `pilots.csv` | 実証案件 |
 | `challenges.csv` | 需要家の課題カード |
 
@@ -116,5 +127,5 @@ PDFやWebページからの転記は人が行い、`data/manual/` のCSV(UTF-8�
 ## 表示上の約束ごと
 
 - 合成データには「サンプル値」のバッジが付きます。
-- 市内供給能力は従業者数からの換算で、「概算」と表示します。`g`(1人あたり年間工程時間)と `u`(新規需要に向けられる割合)は画面右上の「計算設定」で変えられます。
+- 地域内(市内・区内)の供給能力は従業者数からの換算で、「概算」と表示します。`g`(1人あたり年間工程時間)と `u`(新規需要に向けられる割合)は画面右上の「計算設定」で変えられます。
 - 本ツールは置いた前提を展開する計算機で、需要の予測値は出しません。

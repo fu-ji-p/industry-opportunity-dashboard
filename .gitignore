@@ -14,3 +14,4 @@ dist-types/
 *.tsbuildinfo
 packages/*/dist/
 .pytest_cache/
+data/synthetic/ota/

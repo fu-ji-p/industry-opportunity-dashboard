@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
-import { loadData, WARDS } from "./lib/data";
-import { readSharedFromUrl, startUrlSync, useStore } from "./lib/store";
+import { loadData } from "./lib/data";
+import { initialRegionId, readSharedFromUrl, startUrlSync, useStore } from "./lib/store";
 import { AboutPage } from "./pages/AboutPage";
 import { MapPage } from "./pages/MapPage";
 import { OpportunityPage } from "./pages/OpportunityPage";
@@ -23,7 +23,8 @@ function SharedControls() {
   if (!s.data) return null;
   const list = s.scenarios[s.themeId];
   const toggleWard = (w: string) => s.set({ wards: s.wards.includes(w) ? s.wards.filter((x) => x !== w) : [...s.wards, w] });
-  const surrounding = s.data.reference.layers["surrounding"];
+  const region = s.data.region;
+  const loc = region.local_label;
   return (
     <div className="controls" data-testid="shared-controls">
       <label>テーマ
@@ -38,11 +39,17 @@ function SharedControls() {
       </label>
       <fieldset className="wards" data-testid="ward-filter">
         <legend>地域</legend>
-        <button type="button" className={"chip" + (s.wards.length === 0 ? " on" : "")} aria-pressed={s.wards.length === 0} onClick={() => s.set({ wards: [] })}>全区</button>
-        {WARDS.map((w) => (
-          <button type="button" key={w} className={"chip" + (s.wards.includes(w) ? " on" : "")} aria-pressed={s.wards.includes(w)} onClick={() => toggleWard(w)}>{w}</button>
-        ))}
-        <button type="button" className="chip" disabled title={surrounding?.note ?? "周辺圏(神奈川県、東京都大田区、横浜市)の事業所データは未取得です"}>周辺圏(データ未取得)</button>
+        {region.wards.length > 1 ? (
+          <>
+            <button type="button" className={"chip" + (s.wards.length === 0 ? " on" : "")} aria-pressed={s.wards.length === 0} onClick={() => s.set({ wards: [] })}>全区</button>
+            {region.wards.map((w) => (
+              <button type="button" key={w} className={"chip" + (s.wards.includes(w) ? " on" : "")} aria-pressed={s.wards.includes(w)} onClick={() => toggleWard(w)}>{w}</button>
+            ))}
+          </>
+        ) : (
+          <button type="button" className="chip on" aria-pressed title={`${region.name}は区全体を1つの地域として扱います`}>{region.name}全域</button>
+        )}
+        <button type="button" className="chip" disabled title={`周辺圏(${region.surrounding})は、${region.name}の表示では供給能力に数えていません。調達先の比率としてだけ使っています`}>周辺圏(供給能力に含めず)</button>
       </fieldset>
       <div className="seg" role="group" aria-label="表示の単位" data-testid="mode-toggle">
         <button type="button" className={s.mode === "qty" ? "on" : ""} aria-pressed={s.mode === "qty"} onClick={() => s.set({ mode: "qty" })}>数量</button>
@@ -52,7 +59,7 @@ function SharedControls() {
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="settings-button">計算設定</button>
         {open && (
           <div className="popover" data-testid="settings-popover">
-            <p>市内供給能力は従業者数からの概算です(7.4節)。</p>
+            <p>{loc}供給能力は従業者数からの概算です(7.4節)。</p>
             <label>新規需要に向けられる割合 u
               <input type="number" min={0} max={1} step={0.01} value={s.u} data-testid="setting-u"
                 onChange={(e) => s.set({ u: Math.min(1, Math.max(0, Number(e.target.value))) })} />
@@ -70,16 +77,25 @@ function SharedControls() {
 }
 
 export function App() {
-  const { data, error, init, set } = useStore();
+  const { data, error, init, set, setRegion, loadingRegion } = useStore();
   useEffect(() => {
-    loadData().then((d) => { init(d, readSharedFromUrl()); }).catch((e) => set({ error: String(e?.message ?? e) }));
+    const shared = readSharedFromUrl();
+    loadData(initialRegionId(shared)).then((d) => { init(d, shared); }).catch((e) => set({ error: String(e?.message ?? e) }));
     return startUrlSync();
   }, [init, set]);
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">川崎市 産業機会ダッシュボード</div>
+        <div className="brand">産業機会ダッシュボード</div>
+        {data && (
+          <div className="regiontabs" role="tablist" aria-label="対象地域" data-testid="region-tabs">
+            {data.regions.map((r) => (
+              <button type="button" role="tab" key={r.id} aria-selected={r.id === data.region.id} className={r.id === data.region.id ? "on" : ""}
+                disabled={loadingRegion != null} onClick={() => setRegion(r.id)} data-testid={`region-${r.id}`}>{r.name}{loadingRegion === r.id ? "…" : ""}</button>
+            ))}
+          </div>
+        )}
         <nav aria-label="画面">
           {NAV.map((n, i) => (
             <NavLink key={n.path} to={n.path} end={n.path === "/"} aria-description={n.step}>
@@ -94,8 +110,9 @@ export function App() {
         {error && <div className="error" role="alert">データを読み込めませんでした:{error}</div>}
         {!data && !error && <div className="loading">読み込み中…</div>}
         {data && (
+          // 地図は対象地域ごとに作り直す(表示範囲とレイヤーの中身が変わるため)
           <Routes>
-            <Route path="/" element={<MapPage />} />
+            <Route path="/" element={<MapPage key={data.region.id} />} />
             <Route path="/scenario" element={<ScenarioPage />} />
             <Route path="/supply-chain" element={<SupplyChainPage />} />
             <Route path="/opportunities" element={<OpportunityPage />} />

@@ -238,7 +238,7 @@ export function MapPage() {
         </Panel>
       </aside>
 
-      <div className="mapwrap"><MapView mapRef={mapRef} onReady={onReady} /></div>
+      <div className="mapwrap"><MapView mapRef={mapRef} onReady={onReady} bounds={d.region.bounds} /></div>
 
       <aside className="side right">
         {sel ? (

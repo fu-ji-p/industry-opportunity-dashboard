@@ -4,7 +4,7 @@ from __future__ import annotations
 import yaml
 
 from pipeline.build.theme import expand_theme
-from pipeline.common import CONFIG, OUT, SYNTHETIC, read_json
+from pipeline.common import CONFIG, OUT, RAW, SYNTHETIC, load_regions, read_json, region
 
 
 def test_capabilities_have_14_categories_and_string_codes():
@@ -43,7 +43,7 @@ def test_hydrogen_theme_meets_phase1_size():
 
 
 def test_synthetic_supply_is_flagged():
-    s = read_json(SYNTHETIC / "supply.json")
+    s = read_json(SYNTHETIC / "kawasaki" / "supply.json")
     assert len(s["establishments"]) == 500
     for rows in s.values():
         assert all(r["is_synthetic"] is True and r["confidence"] == "sample" for r in rows)
@@ -63,18 +63,43 @@ def test_outputs_do_not_contain_api_keys():
 
 def test_geocoder_levels():
     import pytest
-    from pipeline.common import RAW
-    if not (RAW / "isj" / "gaiku").exists():
+    if not (RAW / "isj" / "14" / "gaiku").exists():
         pytest.skip("位置参照情報が未取得")
     from pipeline.transform.geocode import Geocoder, split_ward
-    g = Geocoder()
-    ward, rest = split_ward("神奈川県川崎市中原区上小田中４丁目１番１号")
+    kw = region("kawasaki")
+    g = Geocoder(kw)
+    ward, rest = split_ward("神奈川県川崎市中原区上小田中４丁目１番１号", kw)
     h = g.geocode(ward, rest)
     assert (ward, h.level, h.town) == ("中原区", "街区", "上小田中四丁目")
     assert 35.57 < h.lat < 35.60 and 139.62 < h.lon < 139.66
     assert g.geocode("川崎区", "扇町９９９９").level == "町丁"
     assert g.geocode("川崎区", "存在しない町１－１").level == "区"
-    assert split_ward("東京都大田区蒲田１－１")[0] is None
+    assert split_ward("東京都大田区蒲田１－１", kw)[0] is None
+
+
+def test_region_address_rules():
+    from pipeline.transform.geocode import split_ward
+    kw, ota = region("kawasaki"), region("ota")
+    assert split_ward("東京都大田区蒲田５丁目１３－１", ota) == ("大田区", "蒲田5丁目13-1")
+    assert split_ward("大田区京浜島２－２－８", ota)[0] == "大田区"
+    # 他の地域の住所や、途中に区名が出るだけの住所は拾わない
+    assert split_ward("神奈川県川崎市川崎区扇町５－１", ota)[0] is None
+    assert split_ward("東京都品川区大田区民センター前１－１", ota)[0] is None
+    assert ota.ward_of_city("大田区") == "大田区" and ota.ward_of_city("川崎市川崎区") is None
+    assert kw.ward_of_city("川崎市川崎区") == "川崎区" and kw.ward_of_city("大田区") is None
+
+
+def test_geocoder_ota():
+    import pytest
+    if not (RAW / "isj" / "13" / "gaiku").exists():
+        pytest.skip("位置参照情報(東京都)が未取得")
+    from pipeline.transform.geocode import Geocoder, split_ward
+    ota = region("ota")
+    g = Geocoder(ota)
+    ward, rest = split_ward("東京都大田区京浜島２丁目２－８", ota)
+    h = g.geocode(ward, rest)
+    assert (ward, h.town) == ("大田区", "京浜島二丁目") and h.level in ("街区", "町丁")
+    assert 35.55 < h.lat < 35.59 and 139.74 < h.lon < 139.79
 
 
 def test_clean_capability_mapping_is_unambiguous():
@@ -85,13 +110,26 @@ def test_clean_capability_mapping_is_unambiguous():
     assert "24" not in m and "18" not in m
 
 
+def test_regions_index_matches_config():
+    idx = read_json(OUT / "regions.json")
+    assert [r["id"] for r in idx] == [r.id for r in load_regions()]
+    for r in idx:
+        assert (OUT / r["id"] / "supply.json").exists(), r["id"]
+
+
 def test_real_output_has_no_synthetic_supply():
-    s = read_json(OUT / "supply.json")
-    if all(e["is_synthetic"] for e in s["establishments"]):
-        return  # 合成データでビルドした状態
-    for table in ("establishments", "establishment_capabilities", "corporate_activities", "area_stats"):
-        assert not any(r["is_synthetic"] for r in s[table]), table
-    n = len(s["establishments"])
-    ok = sum(1 for e in s["establishments"] if e["geocode_level"] != "区")
-    assert ok / n > 0.95
-    assert len({e["id"] for e in s["establishments"]}) == n
+    seen: set[str] = set()
+    for reg in load_regions():
+        s = read_json(OUT / reg.id / "supply.json")
+        ids = {e["id"] for e in s["establishments"]}
+        assert not ids & seen, f"{reg.id}: 事業所idが他の地域と重なっている"
+        seen |= ids
+        if all(e["is_synthetic"] for e in s["establishments"]):
+            continue  # 合成データでビルドした状態
+        assert {e["ward"] for e in s["establishments"]} <= set(reg.ward_names)
+        for table in ("establishments", "establishment_capabilities", "corporate_activities", "area_stats"):
+            assert not any(r["is_synthetic"] for r in s[table]), table
+        n = len(s["establishments"])
+        ok = sum(1 for e in s["establishments"] if e["geocode_level"] != "区")
+        assert ok / n > 0.95
+        assert len(ids) == n

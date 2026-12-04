@@ -2,6 +2,8 @@
 
   python -m pipeline.build.build --supply synthetic   # 合成データ(フェーズ1〜3)
   python -m pipeline.build.build --supply real        # 実データ(フェーズ4。data/raw の整形結果を使う)
+
+対象地域(config/regions.yaml)ごとに data/{地域id}/ へ供給側のファイルを出す。テーマと実証は地域共通。
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ import json
 import yaml
 
 from pipeline.build.theme import expand_theme
-from pipeline.common import CONFIG, MANUAL, OUT, SYNTHETIC, read_json, write_json
+from pipeline.common import CONFIG, MANUAL, OUT, SYNTHETIC, Region, load_regions, read_json, write_json
 from pipeline.transform.towns import load_towns
 
 
@@ -38,9 +40,10 @@ def _prov(r: dict) -> dict:
     return {"source_id": r["source_id"], "retrieved_at": r["retrieved_at"], "is_synthetic": _bool(r["is_synthetic"]), "confidence": r["confidence"]}
 
 
-def facilities() -> list[dict]:
+def facilities(region: Region) -> list[dict]:
+    """region 列がその地域のid、または * (全地域共通)の行。"""
     return [{**_prov(r), "id": r["id"], "name": r["name"], "category": r["category"], "lat": float(r["lat"]), "lon": float(r["lon"]),
-             "description": r["description"]} for r in read_csv("facilities.csv")]
+             "description": r["description"]} for r in read_csv("facilities.csv") if r.get("region", "*").strip() in ("*", "", region.id)]
 
 
 def pilots() -> dict:
@@ -52,7 +55,8 @@ def pilots() -> dict:
     return {"pilots": ps, "challenges": cs}
 
 
-def reference(supply_mode: str, supply: dict, zones: dict | None = None) -> dict:
+def reference(region: Region, supply_mode: str, supply: dict, zones: dict | None = None, zones_withheld: bool = False) -> dict:
+    loc = region.local_label
     cap_y = yaml.safe_load((CONFIG / "capabilities.yaml").read_text(encoding="utf-8"))
     g = cap_y["defaults"]["hours_per_employee_year"]
     caps = [{"id": c["id"], "name": c["name"], "jsic_codes": [str(x) for x in c["jsic_codes"]],
@@ -91,7 +95,8 @@ def reference(supply_mode: str, supply: dict, zones: dict | None = None) -> dict
         layers = {
             "establishments": real(bool(supply["establishments"]), "gbizinfo", "gBizINFOで業種が製造業の法人と、PRTR届出の製造事業所。業種不明の法人は載せていない"),
             "town_stats": real(has("町丁"), "estat_census_2021_town"),
-            "zones": real(bool(cats), "ksj", "用途地域(工業系3種)のみ。工業用地は国土数値情報の使用許諾(非商用・再配布不可)のため公開版に載せていない。土地利用転換エリアはデータ未取得(公表資料の図面からの手入力が必要)"),
+            "zones": real(bool(cats), "ksj", (f"用途地域は国土数値情報に収録があるが、{region.zones_note}。" if zones_withheld else "用途地域(工業系3種)のみ。")
+                          + "工業用地は国土数値情報の使用許諾(非商用・再配布不可)のため公開版に載せていない。土地利用転換エリアはデータ未取得(公表資料の図面からの手入力が必要)"),
             "specialization": real(has("市", True) and has("全国", True), "estat_census_2021_city"),
             "workforce": real(has("区"), "estat_census_2021_city", "令和3年経済センサスの区別・製造業従業者数(従業地ベース)"),
         }
@@ -106,10 +111,41 @@ def reference(supply_mode: str, supply: dict, zones: dict | None = None) -> dict
         "census_manufacturing_establishments": census, "listed_establishments": n,
         "rate": (n / census) if census else None,
         "note": "合成データのため参考値(経済センサスの値も架空)" if syn else
-        "令和3年経済センサス‐活動調査の市内製造業事業所数に対する割合。公開データで業種が分かる事業所だけを載せているため低い。能力カテゴリまで付いているのはその一部",
+        f"令和3年経済センサス‐活動調査の{loc}製造業事業所数に対する割合。公開データで業種が分かる事業所だけを載せているため低い。能力カテゴリまで付いているのはその一部",
     }
     return {"capabilities": caps, "sources": sources, "scoring": scoring, "defaults": cap_y["defaults"], "layers": layers,
             "coverage": coverage, "built_at": dt.datetime.now().isoformat(timespec="seconds")}
+
+
+def build_region(region: Region, supply_mode: str, report: list) -> tuple[int, int]:
+    out = OUT / region.id
+    withheld = False
+    if supply_mode == "synthetic":
+        supply = read_json(SYNTHETIC / region.id / "supply.json")
+        zones = read_json(SYNTHETIC / region.id / "zones.geojson")
+    else:
+        from pipeline.transform import supply_real
+
+        stats: dict = {}
+        supply = supply_real.build_establishments(region, stats)
+        supply["area_stats"] = supply_real.build_area_stats(region, load_towns(region), stats)
+        zones = supply_real.build_zones(region, stats)
+        withheld = stats["zones_withheld"]
+        report.append((region, stats))
+    supply["facilities"] = facilities(region)
+
+    write_json(out / "supply.json", supply)
+    write_json(out / "zones.geojson", zones)
+
+    towns = load_towns(region)
+    towns["source_id"] = "estat_boundary_2020"
+    gj = json.loads(towns.to_json())
+    for f in gj["features"]:
+        f.pop("id", None)
+        f["geometry"] = _round(f["geometry"])
+    write_json(out / "towns.geojson", gj)
+    write_json(out / "reference.json", reference(region, supply_mode, supply, zones, withheld))
+    return len(supply["establishments"]), len(gj["features"])
 
 
 def main() -> None:
@@ -117,30 +153,13 @@ def main() -> None:
     ap.add_argument("--supply", choices=["synthetic", "real"], default="synthetic")
     args = ap.parse_args()
 
-    if args.supply == "synthetic":
-        supply = read_json(SYNTHETIC / "supply.json")
-        zones = read_json(SYNTHETIC / "zones.geojson")
-    else:
+    regions = load_regions()
+    report: list = []
+    counts = {r.name: build_region(r, args.supply, report) for r in regions}
+    write_json(OUT / "regions.json", [r.public() for r in regions])
+    if report:
         from pipeline.build.quality import write_report
-        from pipeline.transform import supply_real
-
-        stats: dict = {}
-        supply = supply_real.build_establishments(stats)
-        supply["area_stats"] = supply_real.build_area_stats(load_towns(), stats)
-        zones = supply_real.build_zones(stats)
-        write_report(stats)
-    supply["facilities"] = facilities()
-
-    write_json(OUT / "supply.json", supply)
-    write_json(OUT / "zones.geojson", zones)
-
-    towns = load_towns()
-    towns["source_id"] = "estat_boundary_2020"
-    gj = json.loads(towns.to_json())
-    for f in gj["features"]:
-        f.pop("id", None)
-        f["geometry"] = _round(f["geometry"])
-    write_json(OUT / "towns.geojson", gj)
+        write_report(report)
 
     index, expanded = [], []
     # hydrogen(最初のテーマ)を先頭に、残りはファイル名順
@@ -156,8 +175,7 @@ def main() -> None:
     write_assumptions(expanded)
 
     write_json(OUT / "pilots.json", pilots())
-    write_json(OUT / "reference.json", reference(args.supply, supply, zones))
-    print(f"出力先: {OUT}  事業所 {len(supply['establishments'])} / 町丁 {len(gj['features'])} / テーマ {len(index)}")
+    print(f"出力先: {OUT}  テーマ {len(index)} / " + " / ".join(f"{k}: 事業所 {n}・町丁 {t}" for k, (n, t) in counts.items()))
 
 
 def _round(geom: dict, nd: int = 5) -> dict:

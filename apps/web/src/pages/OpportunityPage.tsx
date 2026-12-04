@@ -32,6 +32,7 @@ export function OpportunityPage() {
   }, [e, s.mode]);
   if (!e) return null;
   const { result: r, scores, capName, theme, data } = e;
+  const loc = data.region.local_label;
   const i = e.yearIndex;
   const years = r.years;
   const openOnMap = (capId: string) => { s.set({ mapFilter: { ...EMPTY_MAP_FILTER, caps: [capId] }, selectedEstablishment: null }); nav("/"); };
@@ -57,7 +58,7 @@ export function OpportunityPage() {
         </Panel>
         <Panel title="機会ランキング" prov={e.prov} estimate testId="ranking-panel">
           <table className="t" data-testid="ranking-table">
-            <thead><tr><th className="n">順位</th><th>能力カテゴリ</th><th className="n">機会スコア</th><th className="n" title="期間計の不足額">不足額</th><th className="n">需要の伸び</th><th className="n">市内事業所</th><th className="n">確度</th><th /></tr></thead>
+            <thead><tr><th className="n">順位</th><th>能力カテゴリ</th><th className="n">機会スコア</th><th className="n" title="期間計の不足額">不足額</th><th className="n">需要の伸び</th><th className="n">{loc}事業所</th><th className="n">確度</th><th /></tr></thead>
             <tbody>
               {scores.map((x, k) => (
                 <tr key={x.capability_id} data-cap={x.capability_id}>
@@ -79,7 +80,7 @@ export function OpportunityPage() {
       <Panel title={`能力ギャップ表(${years[i]}年)`} prov={e.prov} estimate testId="gap-panel" actions={yearSel}>
         <div className="scroll">
           <table className="t" data-testid="gap-table">
-            <thead><tr><th>能力カテゴリ</th><th className="n">必要量</th><th className="n">市内供給能力</th><th className="n">充足率</th><th className="n">不足時間</th><th className="n">不足額</th><th className="n">対応可能な市内事業所</th></tr></thead>
+            <thead><tr><th>能力カテゴリ</th><th className="n">必要量</th><th className="n">{loc}供給能力</th><th className="n">充足率</th><th className="n">不足時間</th><th className="n">不足額</th><th className="n">対応可能な{loc}事業所</th></tr></thead>
             <tbody>
               {r.capabilities.map((c) => (
                 <tr key={c.capability_id} data-cap={c.capability_id}>
@@ -95,7 +96,7 @@ export function OpportunityPage() {
             </tbody>
           </table>
         </div>
-        <p className="note">市内供給能力は「従業者数 × 年間工程時間 g × 新規需要に向けられる割合 u」による<Estimate />です(g={s.g ?? "能力ごとの既定値"}、u={s.u})。充足率の絶対値ではなく、カテゴリ間の相対比較として見てください。値は上の「計算設定」で変えられます。{s.wards.length > 0 && `地域フィルタ(${s.wards.join("、")})の事業所だけを市内供給能力に数えています。`}</p>
+        <p className="note">{loc}供給能力は「従業者数 × 年間工程時間 g × 新規需要に向けられる割合 u」による<Estimate />です(g={s.g ?? "能力ごとの既定値"}、u={s.u})。充足率の絶対値ではなく、カテゴリ間の相対比較として見てください。値は上の「計算設定」で変えられます。{s.wards.length > 0 && `地域フィルタ(${s.wards.join("、")})の事業所だけを${loc}供給能力に数えています。`}</p>
       </Panel>
       <Panel title="施設設計への示唆" prov={e.prov} estimate testId="hints-panel">
         {hints.length ? (

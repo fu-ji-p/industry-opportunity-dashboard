@@ -1,13 +1,20 @@
-id,name,category,lat,lon,description,source_id,retrieved_at,is_synthetic,confidence
-fac-ksf,殿町キングスカイフロント,研究開発,35.5440,139.7570,ライフサイエンス・環境分野の研究開発拠点。位置は概略,manual_facilities,2026-12-04,true,sample
-fac-shinkawasaki,新川崎・創造のもり,研究開発,35.5520,139.6720,産学連携の研究開発拠点。位置は概略,manual_facilities,2026-12-04,true,sample
-fac-ksp,かながわサイエンスパーク(KSP),支援,35.5990,139.6140,インキュベーション施設。位置は概略,manual_facilities,2026-12-04,true,sample
-fac-microcity,マイコンシティ,研究開発,35.6050,139.4770,研究開発型企業の団地。位置は概略,manual_facilities,2026-12-04,true,sample
-fac-port,川崎港(東扇島),港湾,35.4980,139.7600,コンテナ・公共ふ頭。位置は概略,manual_facilities,2026-12-04,true,sample
-fac-ic-daishi,首都高 大師出入口,IC,35.5290,139.7350,位置は概略,manual_facilities,2026-12-04,true,sample
-fac-ic-kawasaki,東名 東名川崎IC,IC,35.5860,139.5810,位置は概略,manual_facilities,2026-12-04,true,sample
-fac-freight,川崎貨物駅,貨物駅,35.5330,139.7400,位置は概略,manual_facilities,2026-12-04,true,sample
-fac-haneda,羽田空港,空港,35.5490,139.7800,位置は概略,manual_facilities,2026-12-04,true,sample
-fac-edu-1,工業系の教育機関(サンプル),教育,35.5760,139.6590,記入例。実在の学校で置き換える,manual_facilities,2026-12-04,true,sample
-fac-edu-2,職業訓練校(サンプル),教育,35.5300,139.7000,記入例。実在の施設で置き換える,manual_facilities,2026-12-04,true,sample
-fac-demand,臨海部の主要需要地(サンプル),需要地,35.5000,139.7400,距離計算の基準点の記入例,manual_facilities,2026-12-04,true,sample
+region,id,name,category,lat,lon,description,source_id,retrieved_at,is_synthetic,confidence
+kawasaki,fac-ksf,殿町キングスカイフロント,研究開発,35.5440,139.7570,ライフサイエンス・環境分野の研究開発拠点。位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-shinkawasaki,新川崎・創造のもり,研究開発,35.5520,139.6720,産学連携の研究開発拠点。位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-ksp,かながわサイエンスパーク(KSP),支援,35.5990,139.6140,インキュベーション施設。位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-microcity,マイコンシティ,研究開発,35.6050,139.4770,研究開発型企業の団地。位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-port,川崎港(東扇島),港湾,35.4980,139.7600,コンテナ・公共ふ頭。位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-ic-daishi,首都高 大師出入口,IC,35.5290,139.7350,位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-ic-kawasaki,東名 東名川崎IC,IC,35.5860,139.5810,位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-freight,川崎貨物駅,貨物駅,35.5330,139.7400,位置は概略,manual_facilities,2026-12-04,true,sample
+*,fac-haneda,羽田空港,空港,35.5490,139.7800,位置は概略,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-edu-1,工業系の教育機関(サンプル),教育,35.5760,139.6590,記入例。実在の学校で置き換える,manual_facilities,2026-12-04,true,sample
+kawasaki,fac-edu-2,職業訓練校(サンプル),教育,35.5300,139.7000,記入例。実在の施設で置き換える,manual_facilities,2026-12-04,true,sample
+*,fac-demand,臨海部の主要需要地(サンプル),需要地,35.5000,139.7400,距離計算の基準点の記入例,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-hicity,羽田イノベーションシティ,研究開発,35.5490,139.7540,先端産業の研究開発・実証の拠点。位置は概略,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-pio,大田区産業プラザPiO,支援,35.5610,139.7230,産業支援施設。位置は概略,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-port,東京港(大井ふ頭),港湾,35.5990,139.7630,コンテナふ頭。位置は概略,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-ic-heiwajima,首都高 平和島出入口,IC,35.5790,139.7420,位置は概略,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-ic-haneda,首都高 羽田出入口,IC,35.5460,139.7460,位置は概略,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-freight,東京貨物ターミナル駅,貨物駅,35.5990,139.7560,所在地は品川区(大田区に隣接)。位置は概略,manual_facilities,2026-12-04,true,sample
+ota,fac-ota-edu-1,工業系の教育機関(サンプル),教育,35.5650,139.7160,記入例。実在の学校で置き換える,manual_facilities,2026-12-04,true,sample

@@ -16,7 +16,8 @@ from collections import Counter, defaultdict
 import geopandas as gpd
 import yaml
 
-from pipeline.common import CONFIG, MANUAL, RAW, ROOT, TODAY, WARDS
+from pipeline.common import CONFIG, MANUAL, RAW, ROOT, TODAY, Region
+from pipeline.fetch import houjin as houjin_fetch
 from pipeline.transform.geocode import Geocoder, kanji_num, split_ward
 
 csv.field_size_limit(1 << 30)
@@ -95,22 +96,23 @@ def clean_capability_by_major() -> dict[str, str]:
     return {m: next(iter(s)) for m, s in by_major.items() if len(s) == 1}
 
 
-def build_establishments(stats: dict) -> dict:
-    geo = Geocoder()
+def build_establishments(region: Region, stats: dict) -> dict:
+    geo = Geocoder(region)
+    rid = region.id
+    sw = lambda a: split_ward(a, region)  # noqa: E731
     log: list[dict] = []
 
     # 手順1 法人の取得
     houjin: dict[str, dict] = {}
-    hp = next((RAW / "houjin").glob("14_kanagawa_all_*.csv"), None)
-    if hp:
+    for hp in houjin_fetch.files(region.pref_code):
         with hp.open(encoding="utf-8", newline="") as f:
             for r in csv.reader(f):
-                if r[10].startswith("川崎市") and not r[18]:
+                if region.ward_of_city(r[10]) and not r[18]:
                     houjin[r[1]] = {"name": r[6], "address": r[9] + r[10] + r[11]}
     stats["houjin_active"] = len(houjin)
 
     # 手順2 属性の付与(gBizINFO)
-    basic = {r["法人番号"]: r for r in _read(DL / "kawasaki_Kihonjoho.csv") + _read(DL / "kawasaki_external_Kihonjoho.csv")
+    basic = {r["法人番号"]: r for r in _read(DL / f"{rid}_Kihonjoho.csv") + _read(DL / f"{rid}_external_Kihonjoho.csv")
              if not r["登記記録の閉鎖等年月日"]}
     stats["gbiz_matched"] = sum(1 for n in houjin if n in basic)
     stats["gbiz_industry_filled"] = sum(1 for n in houjin if basic.get(n, {}).get("事業種目"))
@@ -119,20 +121,20 @@ def build_establishments(stats: dict) -> dict:
     stats["gbiz_manufacturing_local"] = len(mfg & houjin.keys())
     stats["gbiz_manufacturing_external"] = len(mfg - houjin.keys())
     sites: dict[str, list[dict]] = defaultdict(list)
-    for r in _read(DL / "kawasaki_sites_Jigyousyojoho.csv"):
+    for r in _read(DL / f"{rid}_sites_Jigyousyojoho.csv"):
         if not r["全喪年月日"]:
             sites[r["法人番号"]].append(r)
 
     cands: list[dict] = []
     for n in sorted(mfg):
         b = basic[n]
-        rows = [r for r in sites.get(n, []) if split_ward(r["事業所住所"])[0]]
+        rows = [r for r in sites.get(n, []) if sw(r["事業所住所"])[0]]
         if rows:
             for r in rows:
                 addr = re.sub(r"[\s　]+", "", r["事業所住所"])
                 cands.append({"src": "gbizinfo", "corp": n, "name": b["商号または名称"], "site": _nfkc(r["名称"]), "address": addr,
                               "employees": (_int(r["被保険者数"]) or None), "emp_basis": "厚生年金の被保険者数", "jsic": "E",
-                              "is_hq": split_ward(addr) == split_ward(b["登記住所"])})
+                              "is_hq": sw(addr) == sw(b["登記住所"])})
         elif n in houjin:
             single = _int(b["従業員数"])
             cands.append({"src": "gbizinfo", "corp": n, "name": b["商号または名称"], "site": "", "address": houjin[n]["address"],
@@ -144,7 +146,7 @@ def build_establishments(stats: dict) -> dict:
     if pp.exists():
         with pp.open(encoding="cp932", newline="") as f:
             for r in csv.reader(f):
-                if len(r) > 21 and r[16] == "神奈川県" and r[17].startswith("川崎市") and "1200" <= r[21] < "3500":
+                if len(r) > 21 and r[16] == region.pref_name and region.ward_of_city(r[17]) and "1200" <= r[21] < "3500":
                     prtr_rows += 1
                     corp = r[11] if re.fullmatch(r"\d{13}", r[11]) else None
                     cands.append({"src": "prtr", "corp": corp, "name": _nfkc(r[10]).replace(" ", ""), "site": _nfkc(r[13]),
@@ -158,8 +160,8 @@ def build_establishments(stats: dict) -> dict:
     if mp.exists():
         with mp.open(encoding="utf-8-sig", newline="") as f:
             for r in csv.DictReader(f):
-                if not (r.get("name") or "").strip():
-                    continue
+                if not (r.get("name") or "").strip() or not sw(r["address"])[0]:
+                    continue  # 空行と、この地域の外の行(他の地域のビルドで取り込む)
                 manual_rows += 1
                 syn = str(r["is_synthetic"]).strip().lower() in ("true", "1", "yes")
                 corp = r["corporate_number"].strip()
@@ -179,7 +181,7 @@ def build_establishments(stats: dict) -> dict:
 
     # 手順6 ジオコーディング
     for c in cands:
-        ward, rest = split_ward(c["address"])
+        ward, rest = sw(c["address"])
         c["ward"] = ward
         if ward:
             h = geo.geocode(ward, rest)
@@ -205,8 +207,8 @@ def build_establishments(stats: dict) -> dict:
             log.append({"判断": "法人番号と町丁が一致・統合", "法人番号": c["corp"] or "", "名称": c["name"], "住所": c["address"], "ソース": f"{c['src']} → {m['src']}"})
         else:
             merged[key] = {**c, "srcs": {c["src"]}}
-    PROCESSED.mkdir(parents=True, exist_ok=True)
-    with (PROCESSED / "dedupe_log.csv").open("w", encoding="utf-8-sig", newline="") as f:
+    (PROCESSED / rid).mkdir(parents=True, exist_ok=True)
+    with (PROCESSED / rid / "dedupe_log.csv").open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["判断", "法人番号", "名称", "住所", "ソース"])
         w.writeheader()
         w.writerows(log)
@@ -220,7 +222,7 @@ def build_establishments(stats: dict) -> dict:
     for m in merged.values():
         base = m["corp"] or "x" + hashlib.sha1(_norm_name(m["name"]).encode()).hexdigest()[:8]
         seq[base] += 1
-        eid = f"est-{base}-{seq[base]}"
+        eid = f"est-{rid}-{base}-{seq[base]}"  # 同じ法人が複数の対象地域に事業所を持つので、地域idを含める
         conf = "official" if m["src"] == "prtr" else "reported"
         prov = m.get("prov") or {"source_id": m["src"], "retrieved_at": TODAY, "is_synthetic": False, "confidence": conf}
         name = m["name"] + (f" {m['site']}" if m["site"] and _norm_name(m["site"]) != _norm_name(m["name"]) else "")
@@ -260,13 +262,13 @@ def build_establishments(stats: dict) -> dict:
     corps = {e["corporate_number"] for e in est if e["corporate_number"]}
     gp = {"source_id": "gbizinfo", "retrieved_at": TODAY, "is_synthetic": False, "confidence": "official"}
     acts: list[dict] = []
-    for r in _read(DL / "kawasaki_Hojokinjoho.csv"):
+    for r in _read(DL / f"{rid}_Hojokinjoho.csv"):
         if r["法人番号"] in corps:
             acts.append({**gp, "corporate_number": r["法人番号"], "type": "補助金", "title": r["名称"], "date": _date(r["証明日"]), "amount": _int(r["金額"])})
     # 特許は件数が多いので、法人・出願年ごとに1レコードへまとめる(count に件数)
     seen = set()
     pat: Counter = Counter()
-    for r in _read(DL / "kawasaki_Tokkyojoho.csv"):
+    for r in _read(DL / f"{rid}_Tokkyojoho.csv"):
         k = (r["法人番号"], r["登録番号"])
         if r["法人番号"] in corps and r["特許/意匠/商標"] == "特許" and k not in seen:
             seen.add(k)
@@ -274,13 +276,13 @@ def build_establishments(stats: dict) -> dict:
     for (corp, year), n in sorted(pat.items()):
         acts.append({**gp, "corporate_number": corp, "type": "特許", "title": f"登録特許 {n}件({year + '年出願' if year else '出願年不明'})",
                      "date": None, "amount": None, "count": n})
-    for r in _read(DL / "kawasaki_Chotatsujoho.csv"):
+    for r in _read(DL / f"{rid}_Chotatsujoho.csv"):
         if r["法人番号"] in corps:
             acts.append({**gp, "corporate_number": r["法人番号"], "type": "調達", "title": f"{r['件名']}({r['組織名']})", "date": _date(r["受注日"]), "amount": _int(r["落札価格"])})
-    for r in _read(DL / "kawasaki_Hyoshojoho.csv"):
+    for r in _read(DL / f"{rid}_Hyoshojoho.csv"):
         if r["法人番号"] in corps:
             acts.append({**gp, "corporate_number": r["法人番号"], "type": "表彰", "title": r["名称"], "date": _date(r["証明日"]), "amount": None})
-    for r in _read(DL / "kawasaki_TodokedeNinteijoho.csv"):
+    for r in _read(DL / f"{rid}_TodokedeNinteijoho.csv"):
         if r["法人番号"] in corps:
             acts.append({**gp, "corporate_number": r["法人番号"], "type": "認定", "title": f"{r['名称']}({r['発行元']})", "date": _date(r["証明日"]), "amount": None})
     stats["activities"] = {t: sum(a.get("count", 1) for a in acts if a["type"] == t) for t in ("補助金", "特許", "調達", "表彰", "認定")}
@@ -293,7 +295,7 @@ def _town_key(ward: str, name: str) -> tuple[str, str]:
     return ward, s.replace("ケ", "ヶ")
 
 
-def build_area_stats(towns: gpd.GeoDataFrame, stats: dict) -> list[dict]:
+def build_area_stats(region: Region, towns: gpd.GeoDataFrame, stats: dict) -> list[dict]:
     out: list[dict] = []
     # 町丁別(経済センサス 町丁・大字別集計、産業大分類)
     tp = {"source_id": "estat_census_2021_town", "retrieved_at": TODAY, "is_synthetic": False, "confidence": "official"}
@@ -301,7 +303,7 @@ def build_area_stats(towns: gpd.GeoDataFrame, stats: dict) -> list[dict]:
     agg: dict[str, list] = {}
     total = matched = 0
     unmatched: list[str] = []
-    for code, ward in WARDS.items():
+    for code, ward in region.wards.items():
         p = RAW / "estat_census_town" / f"tblT001167C{code}.txt"
         if not p.exists():
             continue
@@ -329,13 +331,14 @@ def build_area_stats(towns: gpd.GeoDataFrame, stats: dict) -> list[dict]:
 
     # 市・区・全国(e-Stat API、産業小分類まで)
     cp = {"source_id": "estat_census_2021_city", "retrieved_at": TODAY, "is_synthetic": False, "confidence": "official"}
-    from pipeline.fetch.estat_api import KAWASAKI_AREAS, TABLE_EMPLOYEES, TABLE_ESTABLISHMENTS, stats_data
+    from pipeline.fetch.estat_api import TABLE_EMPLOYEES, TABLE_ESTABLISHMENTS, areas_of, stats_data
     try:
-        de, dm = stats_data(TABLE_ESTABLISHMENTS, KAWASAKI_AREAS), stats_data(TABLE_EMPLOYEES, KAWASAKI_AREAS)
+        de, dm = stats_data(TABLE_ESTABLISHMENTS, areas_of(region)), stats_data(TABLE_EMPLOYEES, areas_of(region))
     except Exception as e:  # キーが無い・通信できない場合は該当レイヤーを未取得にする
         stats["estat_api_error"] = str(e)
         return out
-    level = {"00000": ("全国", "全国"), "14130": ("市", "川崎市"), **{k: ("区", v) for k, v in WARDS.items()}}
+    # 「市」は対象地域全体を指す(大田区では区全体)。区のコードが地域全体と同じ場合は、製造業計だけ「区」の行も出す
+    level = {"00000": ("全国", "全国"), **{k: ("区", v) for k, v in region.wards.items()}, region.city_code: ("市", region.name)}
     num = lambda v: None if v is None or v != v else v  # noqa: E731  秘匿・該当なし(NaN)は null
     emp = {(r.area, r.cat01): num(r.value) for r in dm.itertuples()}
     for r in de.itertuples():
@@ -345,15 +348,21 @@ def build_area_stats(towns: gpd.GeoDataFrame, stats: dict) -> list[dict]:
         lv, name = level[r.area]
         out.append({**cp, "area_code": r.area, "area_name": name, "area_level": lv, "year": 2021, "jsic_code": code,
                     "establishments": num(r.value), "employees": emp.get((r.area, code)), "shipments_jpy": None, "value_added_jpy": None})
+        if code == "E" and r.area == region.city_code and r.area in region.wards:
+            out.append({**out[-1], "area_level": "区", "area_name": region.wards[r.area]})
     stats["census_city_E"] = next((x["establishments"] for x in out if x["area_level"] == "市" and x["jsic_code"] == "E"), None)
     return out
 
 
-def build_zones(stats: dict) -> dict:
+def build_zones(region: Region, stats: dict) -> dict:
     feats: list[dict] = []
     kp = {"source_id": "ksj", "retrieved_at": TODAY, "is_synthetic": False, "confidence": "official"}
-    a29 = RAW / "ksj" / "A29" / "A29-19_14130.shp"
-    if a29.exists():
+    a29 = RAW / "ksj" / "A29" / f"A29-19_{region.city_code}.shp"
+    # 用途地域(A29)の利用条件は市区町村ごとに違う。公開してよいと確認できた地域だけ配信ファイルに入れる。
+    # 手元だけで見る場合は KID_INCLUDE_RESTRICTED=1 を付けて実行する(その出力は公開しないこと)
+    restricted = os.environ.get("KID_INCLUDE_RESTRICTED") == "1"
+    stats["zones_withheld"] = a29.exists() and not region.zones_redistributable and not restricted
+    if a29.exists() and (region.zones_redistributable or restricted):
         g = gpd.read_file(a29)
         g = g[g["A29_005"].isin(["工業地域", "工業専用地域", "準工業地域"])].to_crs(6677)
         g["geometry"] = g.geometry.buffer(0)
@@ -371,7 +380,7 @@ def build_zones(stats: dict) -> dict:
     l05 = RAW / "ksj" / "L05" / "L05-1-09_14-g_IndustrialComplex.shp"
     if l05.exists() and os.environ.get("KID_INCLUDE_L05") == "1":
         g = gpd.read_file(l05, encoding="cp932")
-        g = g[g["L05_003"].astype(str).str.startswith("1413")]
+        g = g[g["L05_003"].astype(str).str.startswith(region.city_code[:4])]
         if g.crs is None:
             g = g.set_crs(4612)  # 平成21年度データは日本測地系2000の緯度経度
         g = g.to_crs(4326)

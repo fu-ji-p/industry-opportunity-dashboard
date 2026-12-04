@@ -4,12 +4,12 @@ from __future__ import annotations
 import geopandas as gpd
 import pandas as pd
 
-from pipeline.common import RAW, WARDS
+from pipeline.common import RAW, Region
 
 
-def load_towns(simplify_m: float = 8.0) -> gpd.GeoDataFrame:
+def load_towns(region: Region, simplify_m: float = 8.0) -> gpd.GeoDataFrame:
     frames = []
-    for code, ward in WARDS.items():
+    for code, ward in region.wards.items():
         shp = RAW / "estat_boundary" / f"r2ka{code}.shp"
         if not shp.exists():
             raise FileNotFoundError(f"境界データが無い: {shp}(pipeline.fetch.estat_boundaries を先に実行)")

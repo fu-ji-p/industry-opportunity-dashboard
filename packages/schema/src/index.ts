@@ -52,7 +52,8 @@ export const Capability = z.object({
 export type Capability = z.infer<typeof Capability>;
 
 /* ---------- 6.2 供給側 ---------- */
-export const Ward = z.enum(["川崎区", "幸区", "中原区", "高津区", "宮前区", "多摩区", "麻生区"]);
+/** 地域フィルタの単位。川崎市は7区、大田区は区全体で1つ */
+export const Ward = z.enum(["川崎区", "幸区", "中原区", "高津区", "宮前区", "多摩区", "麻生区", "大田区"]);
 export const EmployeeBand = z.enum(["1-4", "5-9", "10-29", "30-99", "100-299", "300+", "不明"]);
 export type EmployeeBand = z.infer<typeof EmployeeBand>;
 /** 規模区分の中央値(7.4節の E[e])。300+ と不明は代表値 */
@@ -120,6 +121,7 @@ export type Facility = z.infer<typeof Facility>;
 export const AreaStat = rec({
   area_code: z.string(),
   area_name: z.string(),
+  /** 「市」は対象地域全体を指す(大田区では区全体) */
   area_level: z.enum(["町丁", "区", "市", "全国"]),
   year: z.number().int(),
   jsic_code: z.string(),
@@ -311,6 +313,21 @@ export const Reference = z.object({
   built_at: z.string(),
 });
 export type Reference = z.infer<typeof Reference>;
+
+/** 対象地域の一覧(regions.json)。画面のタブはこの順に並ぶ */
+export const RegionInfo = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  name: z.string(),
+  /** 「市内」「区内」。供給地域の段や表の見出しに使う */
+  local_label: z.string(),
+  wards: z.array(Ward).min(1),
+  /** 地図の初期表示範囲 [[西, 南], [東, 北]] */
+  bounds: z.tuple([z.tuple([z.number(), z.number()]), z.tuple([z.number(), z.number()])]),
+  surrounding: z.string(),
+});
+export type RegionInfo = z.infer<typeof RegionInfo>;
+export const RegionIndex = z.array(RegionInfo).min(1);
+export type RegionIndex = z.infer<typeof RegionIndex>;
 
 export const PilotData = z.object({ pilots: z.array(Pilot), challenges: z.array(Challenge) });
 export type PilotData = z.infer<typeof PilotData>;

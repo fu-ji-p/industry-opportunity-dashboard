@@ -469,8 +469,10 @@ export function buildSankey(
   theme: ThemeData,
   yearIndex: number,
   mode: "value" | "hours",
-  names: { capability: (id: string) => string },
+  names: { capability: (id: string) => string; local?: string },
 ): SankeyData {
+  /** 供給地域の段で、対象地域の中を表す名前(「市内」「区内」) */
+  const local = names.local ?? "市内";
   const links = new Map<string, number>();
   const nodes = new Map<string, number>();
   const add = (s: string, sl: number, t: string, tl: number, v: number) => {
@@ -505,7 +507,7 @@ export function buildSankey(
       add(k.name, 3, CAPTIVE_NODE, 4, v * f.captiveShare);
       const addr = v * (1 - f.captiveShare);
       const fk = k.id ? F.get(k.id) ?? 0 : 0;
-      add(k.name, 3, "市内", 4, addr * fk);
+      add(k.name, 3, local, 4, addr * fk);
       for (const o of outside) add(k.name, 3, o.tier, 4, (addr * (1 - fk) * o.share) / outsideSum);
     }
   }

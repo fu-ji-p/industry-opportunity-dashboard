@@ -1,6 +1,6 @@
 import maplibregl, { type Map as MlMap } from "maplibre-gl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MapView } from "../components/MapView";
+import { MapView, type Bounds } from "../components/MapView";
 import { Panel, SampleBadge } from "../components/ui";
 import { provOf } from "../lib/format";
 import { useStore } from "../lib/store";
@@ -28,6 +28,12 @@ export function PilotsPage() {
     return () => ms.forEach((m) => m.remove());
   }, [ready, pilots, d]);
   const anySyn = [...pilots, ...challenges].some((x) => x.is_synthetic);
+  // 実証案件は需要テーマにひもづく地域共通の一覧。地図は対象地域と案件の場所の両方が入る範囲で開く
+  const [bounds] = useState<Bounds>(() => {
+    const [[w, s], [e, n]] = d.region.bounds;
+    const pts = d.pilots.pilots.filter((p) => p.theme_id === themeId && p.lat != null && p.lon != null);
+    return [[Math.min(w, ...pts.map((p) => p.lon!)), Math.min(s, ...pts.map((p) => p.lat!))], [Math.max(e, ...pts.map((p) => p.lon!)), Math.max(n, ...pts.map((p) => p.lat!))]];
+  });
 
   return (
     <div className="page stack">
@@ -61,9 +67,9 @@ export function PilotsPage() {
               </tbody>
             </table>
           </div>
-          <p className="note">MVPでは data/manual/pilots.csv と challenges.csv を手入力で管理します。{anySyn && "現在の内容は記入例です。"}</p>
+          <p className="note">MVPでは data/manual/pilots.csv と challenges.csv を手入力で管理します。{anySyn && "現在の内容は記入例です。"}実証案件と課題は需要テーマにひもづく一覧で、対象地域({d.regions.map((r) => r.name).join("・")})を切り替えても同じ内容です。</p>
         </Panel>
-        <Panel title="実証場所"><div className="mapbox"><MapView mapRef={mapRef} onReady={onReady} testId="pilot-map" /></div></Panel>
+        <Panel title="実証場所"><div className="mapbox"><MapView mapRef={mapRef} onReady={onReady} bounds={bounds} testId="pilot-map" /></div></Panel>
       </div>
     </div>
   );

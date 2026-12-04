@@ -1,5 +1,6 @@
 """`make data` の本体。取得(手順1〜3、8、9の入力)→ 整形 → 出力 → 品質レポート。
 
+対象地域(config/regions.yaml)を順に処理する。
 取得に失敗したソースがあっても止めない。該当レイヤーは「データ未取得」になる。
 取得済みのファイルは data/raw にあるものを使う(再取得は各 fetch の force=True)。
 """
@@ -19,20 +20,24 @@ def _step(label: str, fn) -> None:
 
 
 def main() -> None:
+    from pipeline.common import load_regions
     from pipeline.fetch import estat_api, estat_boundaries, geo, gbizinfo_download, houjin, prtr
     from pipeline.transform import gbiz_subset
 
-    _step("境界(e-Stat)", estat_boundaries.fetch)
-    _step("法人番号公表サイト 全件データ", houjin.fetch)
+    # 全国共通のファイル
     for kind in ("Kihonjoho", "Jigyousyojoho", "Hojokinjoho", "Tokkyojoho", "Chotatsujoho", "Hyoshojoho", "TodokedeNinteijoho"):
         _step(f"gBizINFO {kind}", lambda k=kind: gbizinfo_download.download(k))
-    _step("gBizINFO 川崎市分の切り出し", gbiz_subset.run_all)
     _step("PRTR", prtr.fetch)
-    _step("位置参照情報", geo.fetch_isj)
-    _step("国土数値情報", geo.fetch_ksj)
-    _step("経済センサス 町丁別", geo.fetch_census_town)
-    for sid in (estat_api.TABLE_ESTABLISHMENTS, estat_api.TABLE_EMPLOYEES):
-        _step(f"e-Stat API {sid}", lambda s=sid: estat_api.stats_data(s, estat_api.KAWASAKI_AREAS))
+
+    for r in load_regions():
+        _step(f"{r.name} 境界(e-Stat)", lambda r=r: estat_boundaries.fetch(r))
+        _step(f"{r.name} 法人番号公表サイト 全件データ({r.pref_name})", lambda r=r: houjin.fetch(r))
+        _step(f"{r.name} gBizINFO の切り出し", lambda r=r: gbiz_subset.run_all(r))
+        _step(f"{r.name} 位置参照情報", lambda r=r: geo.fetch_isj(r))
+        _step(f"{r.name} 国土数値情報", lambda r=r: geo.fetch_ksj(r))
+        _step(f"{r.name} 経済センサス 町丁別", lambda r=r: geo.fetch_census_town(r))
+        for sid in (estat_api.TABLE_ESTABLISHMENTS, estat_api.TABLE_EMPLOYEES):
+            _step(f"{r.name} e-Stat API {sid}", lambda r=r, s=sid: estat_api.stats_data(s, estat_api.areas_of(r)))
 
     sys.argv = [sys.argv[0], "--supply", "real"]
     from pipeline.build import build

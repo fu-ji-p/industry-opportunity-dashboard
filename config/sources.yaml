@@ -30,7 +30,7 @@ sources:
     publisher: 総務省統計局(e-Stat 統計地理情報システム)
     url: https://www.e-stat.go.jp/gis/statmap-search?type=2
     license: 政府統計の総合窓口(e-Stat)利用規約。出典を表示して利用
-    coverage_note: 川崎市7区の町丁・字等。水面は除外。表示用に形状を簡素化している
+    coverage_note: 対象地域(川崎市7区、大田区)の町丁・字等。水面は除外。表示用に形状を簡素化している
     is_synthetic: false
     status: 取得済
   - id: gsi_pale
@@ -42,11 +42,11 @@ sources:
     is_synthetic: false
     status: 取得済
   - id: houjin_bangou
-    title: 法人番号公表サイト 全件データ(神奈川県)
+    title: 法人番号公表サイト 全件データ(神奈川県・東京都)
     publisher: 国税庁
     url: https://www.houjin-bangou.nta.go.jp/download/zenken/
     license: 国税庁法人番号公表サイト利用規約
-    coverage_note: 川崎市7区に所在する現存法人(約5万件)を母集団に使用。業種の項目は無いので、業種は gBizINFO と PRTR で判定している
+    coverage_note: 対象地域に所在する現存法人(川崎市 約5万件、大田区 約3.8万件)を母集団に使用。業種の項目は無いので、業種は gBizINFO と PRTR で判定している
     is_synthetic: false
     status: 取得済
   - id: gbizinfo
@@ -54,7 +54,7 @@ sources:
     publisher: デジタル庁・経済産業省
     url: https://content.info.gbiz.go.jp/api/index.html
     license: gBizINFO API・データダウンロード利用規約
-    coverage_note: 全件CSVのダウンロード機能で取得(基本情報、事業所、補助金、特許、調達、表彰、届出・認定)。事業種目が入っている市内法人は約2%で、製造業と分かる法人だけを掲載。事業所の従業者数には厚生年金の被保険者数を使っており、本社一括適用の法人では全社の人数になる
+    coverage_note: 全件CSVのダウンロード機能で取得(基本情報、事業所、補助金、特許、調達、表彰、届出・認定)。事業種目が入っている法人は対象地域の約2%で、製造業と分かる法人だけを掲載。事業所の従業者数には厚生年金の被保険者数を使っており、本社一括適用の法人では全社の人数になる
     is_synthetic: false
     status: 取得済
   - id: prtr
@@ -62,7 +62,7 @@ sources:
     publisher: 環境省・経済産業省
     url: https://www.env.go.jp/chemi/prtr/kaiji/index.html
     license: 出典を表示して利用
-    coverage_note: 市内の製造業の届出事業所を掲載。従業員21人以上かつ対象物質を年1トン以上取り扱う事業所に限られる。業種は届出様式の区分(中分類相当)
+    coverage_note: 対象地域の製造業の届出事業所を掲載。従業員21人以上かつ対象物質を年1トン以上取り扱う事業所に限られる。業種は届出様式の区分(中分類相当)
     is_synthetic: false
     status: 取得済
   - id: estat_census_2021_town
@@ -78,15 +78,15 @@ sources:
     publisher: 総務省・経済産業省(e-Stat)
     url: https://www.e-stat.go.jp/dbview?sid=0004005688
     license: e-Stat利用規約
-    coverage_note: e-Stat API で取得(統計表ID 0004005687・0004005688)。全国・川崎市・7区の産業小分類別の事業所数と従業者数。特化係数とカバー率の分母に使用
+    coverage_note: e-Stat API で取得(統計表ID 0004005687・0004005688)。全国・川崎市とその7区・大田区の産業小分類別の事業所数と従業者数。特化係数とカバー率の分母に使用
     is_synthetic: false
     status: 取得済
   - id: ksj
     title: 国土数値情報 用途地域データ(令和元年度)
     publisher: 国土交通省
     url: https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-A29-2019.html
-    license: オープンデータ(CC BY 4.0)。川崎市分は「オープンデータ公開可」。出典「国土交通省国土数値情報ダウンロードサイト」を表示
-    coverage_note: 用途地域のうち工業・工業専用・準工業を抽出し、形状を簡素化して表示(加工あり)。工業用地データ(L05)は使用許諾が非商用・再配布不可のため公開版には載せていない。土地利用転換エリアは収録が無い
+    license: オープンデータ(CC BY 4.0)。ただし利用条件は市区町村ごとに違い、川崎市分は「オープンデータ公開可」、大田区分は「条件を付して公開可(有償利用不可)」。出典「国土交通省国土数値情報ダウンロードサイト」を表示
+    coverage_note: 川崎市のみ掲載。用途地域のうち工業・工業専用・準工業を抽出し、形状を簡素化して表示(加工あり)。大田区分は利用条件の詳細を区に確認するまで公開版に載せていない。工業用地データ(L05)は使用許諾が非商用・再配布不可のため公開版には載せていない。土地利用転換エリアは収録が無い
     is_synthetic: false
     status: 取得済
   - id: isj
@@ -102,7 +102,7 @@ sources:
     publisher: 本プロジェクト
     url: null
     license: 該当なし
-    coverage_note: 位置は概略で未検証のためサンプル値として扱う。各拠点の公式情報で確認して is_synthetic を false にする
+    coverage_note: data/manual/facilities.csv(region 列で対象地域を分ける)。位置は概略で未検証のためサンプル値として扱う。各拠点の公式情報で確認して is_synthetic を false にする
     is_synthetic: true
     status: サンプル
   - id: manual_establishments
@@ -110,7 +110,7 @@ sources:
     publisher: 本プロジェクト(名簿の提供元・調査回答者)
     url: null
     license: 提供元の条件による(転載の可否を確認してから入力する)
-    coverage_note: data/manual/establishments.csv。未入力。名簿や独自調査の結果を入れると、能力カテゴリとカバー率が改善する
+    coverage_note: data/manual/establishments.csv(住所で対象地域を判定)。未入力。名簿や独自調査の結果を入れると、能力カテゴリとカバー率が改善する
     is_synthetic: false
     status: 手入力
   - id: kawasaki_lh2_terminal

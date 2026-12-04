@@ -14,7 +14,7 @@ export const BASE_STYLE: StyleSpecification = {
   },
   layers: [{ id: "gsi", type: "raster", source: "gsi", paint: { "raster-opacity": 0.85 } }],
 };
-export const KAWASAKI_BOUNDS: [[number, number], [number, number]] = [[139.44, 35.46], [139.8, 35.65]];
+export type Bounds = [[number, number], [number, number]];
 
 /** 形と色、塗り(根拠あり)/輪郭のみ(産業分類からの推定)でマーカー画像を作る */
 export function markerImage(shape: Shape, color: string, hollow: boolean, size = 28): ImageData {
@@ -43,15 +43,17 @@ export function markerImage(shape: Shape, color: string, hollow: boolean, size =
   return g.getImageData(0, 0, size, size);
 }
 
-export function MapView({ mapRef, onReady, className = "map", testId = "map" }: {
+export function MapView({ mapRef, onReady, bounds, className = "map", testId = "map" }: {
   mapRef: MutableRefObject<MlMap | null>;
+  /** 初期表示範囲 [[西, 南], [東, 北]]。作成後に変えても追従しない(地域を変えるときは key を変えて作り直す) */
+  bounds: Bounds;
   onReady: (map: MlMap) => void | (() => void);
   className?: string;
   testId?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const map = new maplibregl.Map({ container: el.current!, style: BASE_STYLE, bounds: KAWASAKI_BOUNDS, fitBoundsOptions: { padding: 20 }, attributionControl: { compact: false } });
+    const map = new maplibregl.Map({ container: el.current!, style: BASE_STYLE, bounds, fitBoundsOptions: { padding: 20 }, attributionControl: { compact: false } });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     mapRef.current = map;

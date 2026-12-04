@@ -1,6 +1,6 @@
 import type { Scenario } from "@kid/schema";
 import { create } from "zustand";
-import type { AppData } from "./data";
+import { loadData, type AppData } from "./data";
 
 /** 画面上のシナリオ。基準数量の編集分(plan_overrides)を持つ */
 export interface ScenarioState extends Scenario {
@@ -21,6 +21,8 @@ export const EMPTY_MAP_FILTER: MapFilter = { caps: [], bands: [], cert: "", subs
 export interface AppState {
   data: AppData | null;
   error: string | null;
+  /** 対象地域の切り替えで読み込み中の地域id */
+  loadingRegion: string | null;
   themeId: string;
   /** テーマごとのシナリオ一覧 */
   scenarios: Record<string, ScenarioState[]>;
@@ -38,6 +40,8 @@ export interface AppState {
   init: (data: AppData, shared: SharedState | null) => void;
   set: (p: Partial<AppState>) => void;
   setTheme: (id: string) => void;
+  /** 対象地域を切り替える。テーマとシナリオは引き継ぎ、地域に依存する絞り込み(区、選択中の事業所、認証)は外す */
+  setRegion: (id: string) => Promise<void>;
   updateScenario: (patch: (s: ScenarioState) => ScenarioState) => void;
   duplicateScenario: () => void;
   renameScenario: (name: string) => void;
@@ -47,6 +51,8 @@ export interface AppState {
 
 /** URL に載せる状態 */
 export interface SharedState {
+  /** 対象地域のid。v0.1 のURLには無く、その場合は先頭の地域(川崎市) */
+  r?: string;
   t: string;
   a: string;
   sc: ScenarioState[];
@@ -62,7 +68,7 @@ const builtins = (data: AppData, themeId: string): ScenarioState[] =>
   data.themes[themeId].scenarios.map((s) => ({ ...structuredClone(s), plan_overrides: {}, builtin: true }));
 
 export const useStore = create<AppState>((set, get) => ({
-  data: null, error: null, themeId: "", scenarios: {}, activeId: {}, wards: [], mode: "value", year: 2030,
+  data: null, error: null, loadingRegion: null, themeId: "", scenarios: {}, activeId: {}, wards: [], mode: "value", year: 2030,
   u: 0.1, g: null, mapFilter: EMPTY_MAP_FILTER, selectedEstablishment: null,
 
   init: (data, shared) => {
@@ -83,7 +89,7 @@ export const useStore = create<AppState>((set, get) => ({
     const clampYear = (y: number) => Math.min(period.end, Math.max(period.start, y));
     set({
       data, themeId, scenarios, activeId,
-      wards: shared?.w ?? [], mode: shared?.m ?? "value", year: clampYear(shared?.y ?? 2030),
+      wards: (shared?.w ?? []).filter((w) => (data.region.wards as string[]).includes(w)), mode: shared?.m ?? "value", year: clampYear(shared?.y ?? 2030),
       u: shared?.u ?? data.reference.defaults.new_demand_share, g: shared?.g ?? null,
       mapFilter: shared?.f ?? EMPTY_MAP_FILTER,
     });
@@ -94,6 +100,17 @@ export const useStore = create<AppState>((set, get) => ({
     if (!data?.themes[id]) return;
     const p = data.themes[id].period;
     set({ themeId: id, year: Math.min(p.end, Math.max(p.start, year)) });
+  },
+  setRegion: async (id) => {
+    const cur = get();
+    if (!cur.data || cur.data.region.id === id || cur.loadingRegion) return;
+    set({ loadingRegion: id });
+    try {
+      const data = await loadData(id);
+      set({ data, loadingRegion: null, error: null, wards: [], selectedEstablishment: null, mapFilter: { ...get().mapFilter, cert: "" } });
+    } catch (e: any) {
+      set({ loadingRegion: null, error: String(e?.message ?? e) });
+    }
   },
   updateScenario: (patch) => {
     const { themeId, scenarios, activeId } = get();
@@ -143,11 +160,16 @@ const isDefault = (s: ScenarioState, data: AppData, themeId: string) => {
 
 export function toShared(s: AppState): SharedState {
   return {
-    t: s.themeId, a: s.activeId[s.themeId],
+    r: s.data!.region.id, t: s.themeId, a: s.activeId[s.themeId],
     // 既定のままのシナリオは載せず、変更・追加した分だけ載せる
     sc: s.scenarios[s.themeId].filter((x) => !isDefault(x, s.data!, s.themeId)),
     w: s.wards, m: s.mode, y: s.year, u: s.u, g: s.g, f: s.mapFilter,
   };
+}
+
+/** 最初に開く対象地域。共有URL(st)の r、無ければ ?region=、どちらも無ければ null(先頭の地域) */
+export function initialRegionId(shared: SharedState | null): string | null {
+  return shared?.r ?? new URLSearchParams(window.location.search).get("region");
 }
 
 export function readSharedFromUrl(): SharedState | null {
@@ -171,6 +193,7 @@ export function startUrlSync() {
     timer = window.setTimeout(() => {
       const url = new URL(window.location.href);
       url.searchParams.set("st", enc(toShared(useStore.getState())));
+      url.searchParams.delete("region"); // 地域は st に入れる。?region= は最初に開く地域を指定するためだけの入口
       window.history.replaceState(null, "", url.toString());
     }, 150);
   });

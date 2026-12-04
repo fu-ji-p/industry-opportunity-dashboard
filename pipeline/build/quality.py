@@ -10,52 +10,50 @@ def _pct(a, b) -> str:
     return f"{a / b:.1%}" if b else "—"
 
 
-def write_report(st: dict) -> None:
+def _region_section(region, st: dict, L: list[str]) -> None:
+    loc = region.local_label
     n = st.get("establishments", 0)
     census = st.get("census_city_E")
     lv = st.get("geocode_levels", {})
     ok = sum(v for k, v in lv.items() if k in ("番地", "街区", "町丁"))
     ev = st.get("evidence", {})
-    L: list[str] = []
     a = L.append
-    a("# データ品質レポート")
+    a(f"## {region.name}")
     a("")
-    a(f"`make data` が自動で出力する。最終出力:{dt.datetime.now().isoformat(timespec='seconds')}")
-    a("")
-    a("## 1. カバー率")
+    a("### 1. カバー率")
     a("")
     a("| 項目 | 値 |")
     a("| --- | --- |")
-    a(f"| 掲載している市内事業所 | {n:,} 件 |")
-    a(f"| 令和3年経済センサス‐活動調査の市内製造業事業所数 | {int(census):,} 件 |" if census else "| 経済センサスの市内製造業事業所数 | データ未取得 |")
+    a(f"| 掲載している{loc}事業所 | {n:,} 件 |")
+    a(f"| 令和3年経済センサス‐活動調査の{loc}製造業事業所数 | {int(census):,} 件 |" if census else f"| 経済センサスの{loc}製造業事業所数 | データ未取得 |")
     a(f"| カバー率 | **{_pct(n, census)}** |")
     a(f"| うち能力カテゴリが1つ以上付いた事業所 | {st.get('with_capability', 0):,} 件(掲載の {_pct(st.get('with_capability', 0), n)}、経済センサス比 {_pct(st.get('with_capability', 0), census)}) |")
     a("")
-    a("カバー率が低い理由は、公開データで業種が分かる法人が少ないため。gBizINFOで事業種目が入っているのは市内法人の約2%で、")
-    a("業種が分からない法人は仕様(9章 手順5)どおり対象から外している。供給能力の集計値は市内の実力を大きく下回るので、")
+    a(f"カバー率が低い理由は、公開データで業種が分かる法人が少ないため。gBizINFOで事業種目が入っているのは{loc}法人の {_pct(st.get('gbiz_industry_filled', 0), st.get('houjin_active', 0))} で、")
+    a(f"業種が分からない法人は仕様(9章 手順5)どおり対象から外している。供給能力の集計値は{loc}の実力を大きく下回るので、")
     a("ギャップ額や充足率を実態として読まないこと。名簿や独自調査(`data/manual`)を入れるとここが改善する。")
     a("")
-    a("## 2. ソース別の件数")
+    a("### 2. ソース別の件数")
     a("")
     a("| 手順 | 内容 | 件数 |")
     a("| --- | --- | --- |")
-    a(f"| 1 | 法人番号公表サイト:川崎市7区に所在する現存法人 | {st.get('houjin_active', 0):,} |")
+    a(f"| 1 | 法人番号公表サイト:{region.name}に所在する現存法人 | {st.get('houjin_active', 0):,} |")
     a(f"| 2 | うち gBizINFO 基本情報と結合できた法人 | {st.get('gbiz_matched', 0):,} |")
     a(f"| 2 | うち 事業種目(業種)が入っている法人 | {st.get('gbiz_industry_filled', 0):,}({_pct(st.get('gbiz_industry_filled', 0), st.get('houjin_active', 0))}) |")
     a(f"| 2 | うち 従業員数が入っている法人 | {st.get('gbiz_employees_filled', 0):,}({_pct(st.get('gbiz_employees_filled', 0), st.get('houjin_active', 0))}) |")
-    a(f"| 5 | 事業種目が製造業の市内登記法人 | {st.get('gbiz_manufacturing_local', 0):,} |")
-    a(f"| 5 | 事業種目が製造業で、市外登記・市内に事業所がある法人 | {st.get('gbiz_manufacturing_external', 0):,} |")
-    a(f"| 3 | PRTR届出の市内製造事業所 | {st.get('prtr_manufacturing_sites', 0):,} |")
+    a(f"| 5 | 事業種目が製造業の{loc}登記法人 | {st.get('gbiz_manufacturing_local', 0):,} |")
+    a(f"| 5 | 事業種目が製造業で、域外登記・{loc}に事業所がある法人 | {st.get('gbiz_manufacturing_external', 0):,} |")
+    a(f"| 3 | PRTR届出の{loc}製造事業所 | {st.get('prtr_manufacturing_sites', 0):,} |")
     a(f"| 3 | `data/manual/establishments.csv`(名簿・調査の手入力) | {st.get('manual_list_rows', 0):,}{'(未入力)' if not st.get('manual_list_rows') else ''} |")
     a(f"| 5 | 業種不明で除外した法人 | {st.get('excluded_unknown_industry', 0):,} |")
     a(f"| 5 | 製造業以外の業種で除外した法人 | {st.get('excluded_non_manufacturing', 0):,} |")
-    a(f"| 4 | 名寄せで統合したレコード | {st.get('dedupe_merged', 0):,}(法人番号なし {st.get('dedupe_no_number', 0)} 件)。判断は `data/processed/dedupe_log.csv` |")
+    a(f"| 4 | 名寄せで統合したレコード | {st.get('dedupe_merged', 0):,}(法人番号なし {st.get('dedupe_no_number', 0)} 件)。判断は `data/processed/{region.id}/dedupe_log.csv` |")
     a("")
     a("掲載事業所の出どころ:" + "、".join(f"{k} {v}件" for k, v in sorted(st.get("by_source", {}).items())))
     a("")
     a("区別:" + "、".join(f"{k} {v}件" for k, v in sorted(st.get("by_ward", {}).items(), key=lambda x: -x[1])))
     a("")
-    a("## 3. ジオコーディング")
+    a("### 3. ジオコーディング")
     a("")
     a("国土交通省の位置参照情報(街区レベル・大字町丁目レベル)と手元で照合している。外部サービスへの照会はしていない。")
     a("")
@@ -66,7 +64,7 @@ def write_report(st: dict) -> None:
             a(f"| {k} | {lv.get(k, 0):,} | {_pct(lv.get(k, 0), n)} |")
     a(f"| **町丁レベル以上** | {ok:,} | **{_pct(ok, n)}**(基準 95%超) |")
     a("")
-    a("## 4. 能力付与の根拠別件数")
+    a("### 4. 能力付与の根拠別件数")
     a("")
     a("| 根拠 | 件数 |")
     a("| --- | --- |")
@@ -80,7 +78,7 @@ def write_report(st: dict) -> None:
     a("")
     a("能力別:" + "、".join(f"{k} {v}" for k, v in sorted(st.get("capability_counts", {}).items(), key=lambda x: -x[1])))
     a("")
-    a("## 5. 従業者数の出どころ")
+    a("### 5. 従業者数の出どころ")
     a("")
     a("| 出どころ | 事業所数 |")
     a("| --- | --- |")
@@ -90,7 +88,7 @@ def write_report(st: dict) -> None:
     a("厚生年金の被保険者数は、本社で一括して適用を受けている法人では全社の人数になる。")
     a("事業所単位の従業者数としては過大になることがあり、画面の事業所詳細に出どころを併記している。")
     a("")
-    a("## 6. 地域統計と地理データ")
+    a("### 6. 地域統計と地理データ")
     a("")
     a(f"- 町丁別統計(経済センサス 町丁・大字別):{st.get('town_rows', 0)} 行のうち {st.get('town_matched', 0)} 行を2020年国勢調査の町丁境界({st.get('town_with_boundary', 0)} 区画)と名称で結合。")
     um = st.get("town_unmatched", [])
@@ -99,12 +97,24 @@ def write_report(st: dict) -> None:
     if st.get("estat_api_error"):
         a(f"- e-Stat API:取得失敗({st['estat_api_error']})。特化係数と区別従業者数は「データ未取得」")
     else:
-        a("- 市・区・全国の産業小分類別の事業所数と従業者数:e-Stat API(統計表 0004005687、0004005688)から取得。")
+        a(f"- {region.name}・全国の産業小分類別の事業所数と従業者数:e-Stat API(統計表 0004005687、0004005688)から取得。")
     z = st.get("zones", {})
-    a(f"- 用途地域(工業・工業専用・準工業):{z.get("用途地域", 0)} 区画。工業用地(L05)は使用許諾が非商用・再配布不可のため公開版に載せていない。土地利用転換エリアはデータ未取得。")
+    if st.get("zones_withheld"):
+        a(f"- 用途地域:公開版に載せていない({region.zones_note})。工業用地・土地利用転換エリアはデータ未取得。")
+    else:
+        a(f"- 用途地域(工業・工業専用・準工業):{z.get('用途地域', 0)} 区画({region.zones_note})。工業用地(L05)は使用許諾が非商用・再配布不可のため公開版に載せていない。土地利用転換エリアはデータ未取得。")
     ac = st.get("activities", {})
     a("- 法人活動(gBizINFO、掲載事業所の法人分):" + "、".join(f"{k} {v:,}件" for k, v in ac.items()))
     a("- 出荷額・付加価値額は取得していない(項目は空)。")
     a("")
+
+
+def write_report(report: list) -> None:
+    """report は (Region, stats) の並び。地域ごとに節を分けて1つのファイルに出す。"""
+    L: list[str] = ["# データ品質レポート", "",
+                    f"`make data` が自動で出力する。最終出力:{dt.datetime.now().isoformat(timespec='seconds')}", "",
+                    "対象地域:" + "、".join(r.name for r, _ in report), ""]
+    for region, st in report:
+        _region_section(region, st, L)
     DOCS.mkdir(parents=True, exist_ok=True)
     (DOCS / "data-quality.md").write_text("\n".join(L), encoding="utf-8")

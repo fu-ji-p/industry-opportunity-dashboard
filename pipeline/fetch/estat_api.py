@@ -18,7 +18,11 @@ CACHE = RAW / "estat"
 # 令和3年経済センサス‐活動調査 事業所に関する集計 産業横断的集計
 TABLE_ESTABLISHMENTS = "0004005687"  # 9-1A 産業(小分類)別全事業所数－全国、都道府県、市区町村
 TABLE_EMPLOYEES = "0004005688"       # 9-1B 産業(小分類)別従業者数－全国、都道府県、市区町村
-KAWASAKI_AREAS = ["00000", "14130", "14131", "14132", "14133", "14134", "14135", "14136", "14137"]
+
+
+def areas_of(region) -> list[str]:
+    """全国、地域全体、区(地域全体と同じコードなら重ねない)。"""
+    return ["00000", region.city_code, *[c for c in region.wards if c != region.city_code]]
 
 
 def _call(endpoint: str, params: dict) -> dict:
@@ -66,7 +70,9 @@ def stats_data(stats_id: str, areas: list[str], force: bool = False) -> pd.DataF
 
 
 if __name__ == "__main__":
-    for sid in (TABLE_ESTABLISHMENTS, TABLE_EMPLOYEES):
-        d = stats_data(sid, KAWASAKI_AREAS)
-        print(sid, d.attrs["title"], len(d), "行")
-        print(d[(d.cat01.isin(["E", "244", "246"])) & (d.area.isin(["00000", "14130", "14131"]))].to_string(index=False))
+    from pipeline.common import load_regions
+    for reg in load_regions():
+        for sid in (TABLE_ESTABLISHMENTS, TABLE_EMPLOYEES):
+            d = stats_data(sid, areas_of(reg))
+            print(reg.name, sid, d.attrs["title"], len(d), "行")
+            print(d[(d.cat01.isin(["E", "244", "246"])) & (d.area.isin(["00000", reg.city_code]))].to_string(index=False))

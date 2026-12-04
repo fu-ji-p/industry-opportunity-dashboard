@@ -10,10 +10,10 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from pipeline.common import RAW
+from pipeline.common import Region
+from pipeline.fetch.geo import isj_dir
 
 KANJI = "〇一二三四五六七八九"
-WARD_NAMES = ["川崎区", "幸区", "中原区", "高津区", "宮前区", "多摩区", "麻生区"]
 
 
 def kanji_num(n: int) -> str:
@@ -56,19 +56,21 @@ class Hit:
 
 
 class Geocoder:
-    def __init__(self) -> None:
+    def __init__(self, region: Region) -> None:
+        self.region = region
+        WARD_NAMES = region.ward_names
         # ward -> base(丁目を除いた町名) -> {丁目番号 or 0: (町丁名, lat, lon)}
         self.towns: dict[str, dict[str, dict[int, tuple[str, float, float]]]] = {w: {} for w in WARD_NAMES}
         # (ward, 町丁名) -> {街区符号: (lat, lon)}
         self.blocks: dict[tuple[str, str], dict[str, tuple[float, float]]] = {}
         self.ward_center: dict[str, tuple[float, float]] = {}
         acc: dict[str, list[tuple[float, float]]] = {w: [] for w in WARD_NAMES}
-        with next((RAW / "isj" / "oaza").glob("*.csv")).open(encoding="cp932", newline="") as f:
+        with next(isj_dir(region.pref_code, "oaza").glob("*.csv")).open(encoding="cp932", newline="") as f:
             for r in csv.DictReader(f):
-                city = r["市区町村名"]
-                if not city.startswith("川崎市"):
+                ward = region.ward_of_city(r["市区町村名"])
+                if not ward:
                     continue
-                ward, name = city[3:], r["大字町丁目名"]
+                name = r["大字町丁目名"]
                 lat, lon = float(r["緯度"]), float(r["経度"])
                 m = re.match(r"^(.*?)([〇一二三四五六七八九十]+)丁目$", name)
                 base, chome = (m.group(1), _kanji_to_int(m.group(2)) or 0) if m else (name, 0)
@@ -76,12 +78,12 @@ class Geocoder:
                 acc[ward].append((lat, lon))
         for w, pts in acc.items():
             self.ward_center[w] = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
-        with next((RAW / "isj" / "gaiku").glob("*.csv")).open(encoding="cp932", newline="") as f:
+        with next(isj_dir(region.pref_code, "gaiku").glob("*.csv")).open(encoding="cp932", newline="") as f:
             for r in csv.DictReader(f):
-                city = r["市区町村名"]
-                if not city.startswith("川崎市"):
+                ward = region.ward_of_city(r["市区町村名"])
+                if not ward:
                     continue
-                key = (city[3:], r["大字・丁目名"])
+                key = (ward, r["大字・丁目名"])
                 self.blocks.setdefault(key, {}).setdefault(unicodedata.normalize("NFKC", r["街区符号・地番"]), (float(r["緯度"]), float(r["経度"])))
         # 長い町名から先に照合する(「小杉町」と「小杉」など)
         self._bases = {w: sorted(t, key=len, reverse=True) for w, t in self.towns.items()}
@@ -116,8 +118,6 @@ class Geocoder:
         return Hit(c[0], c[1], "区", "")
 
 
-def split_ward(address: str) -> tuple[str | None, str]:
-    """「神奈川県川崎市川崎区扇町5-1」→ ("川崎区", "扇町5-1")。川崎市外なら (None, 元の文字列)。"""
-    s = normalize(address)
-    m = re.search(r"川崎市(川崎区|幸区|中原区|高津区|宮前区|多摩区|麻生区)(.*)$", s)
-    return (m.group(1), m.group(2)) if m else (None, s)
+def split_ward(address: str, region: Region) -> tuple[str | None, str]:
+    """「神奈川県川崎市川崎区扇町5-1」→ ("川崎区", "扇町5-1")。地域外なら (None, 元の文字列)。"""
+    return region.split_address(normalize(address))

@@ -11,7 +11,7 @@ import random
 import yaml
 from shapely.geometry import Point
 
-from pipeline.common import CONFIG, SYNTHETIC, write_json
+from pipeline.common import CONFIG, SYNTHETIC, Region, load_regions, write_json
 from pipeline.transform.towns import load_towns
 
 SEED = 20261204
@@ -19,7 +19,13 @@ N_ESTABLISHMENTS = 500
 RETRIEVED = "2026-12-04"
 PROV = {"source_id": "synthetic_supply", "retrieved_at": RETRIEVED, "is_synthetic": True, "confidence": "sample"}
 
-WARD_WEIGHT = {"川崎区": 0.34, "幸区": 0.12, "中原区": 0.17, "高津区": 0.20, "宮前区": 0.05, "多摩区": 0.08, "麻生区": 0.04}
+# 地域ごとの架空の設定。区の重み、区別の製造業従業者数(架空)、id の接頭辞。載っていない地域は均等に割る
+PROFILE = {
+    "kawasaki": {"weight": {"川崎区": 0.34, "幸区": 0.12, "中原区": 0.17, "高津区": 0.20, "宮前区": 0.05, "多摩区": 0.08, "麻生区": 0.04},
+                 "ward_emp": {"川崎区": 21000, "幸区": 9000, "中原区": 12000, "高津区": 9500, "宮前区": 1800, "多摩区": 3200, "麻生区": 1500},
+                 "prefix": "", "zone_main": "川崎区", "zone_sub": ["幸区", "中原区", "高津区"]},
+    "ota": {"weight": {"大田区": 1.0}, "ward_emp": {"大田区": 23000}, "prefix": "ota-", "zone_main": "大田区", "zone_sub": ["大田区"]},
+}
 BANDS = ["1-4", "5-9", "10-29", "30-99", "100-299", "300+"]
 BAND_W = [0.45, 0.25, 0.20, 0.08, 0.015, 0.005]
 BAND_RANGE = {"1-4": (1, 4), "5-9": (5, 9), "10-29": (10, 29), "30-99": (30, 99), "100-299": (100, 299), "300+": (300, 600)}
@@ -47,11 +53,15 @@ def _point_in(poly, rng: random.Random) -> Point:
     return poly.representative_point()
 
 
-def generate() -> dict:
+def generate(region: Region) -> dict:
     rng = random.Random(SEED)
+    prof = PROFILE.get(region.id) or {"weight": {w: 1.0 for w in region.ward_names}, "ward_emp": {w: 5000 for w in region.ward_names},
+                                      "prefix": region.id + "-", "zone_main": region.ward_names[0], "zone_sub": region.ward_names}
+    WARD_WEIGHT = prof["weight"]
+    seq = load_regions().index(region)  # 合成の法人番号が地域間で重ならないようにする
     caps = yaml.safe_load((CONFIG / "capabilities.yaml").read_text(encoding="utf-8"))["capabilities"]
     cap_by_id = {c["id"]: c for c in caps}
-    towns = load_towns()
+    towns = load_towns(region)
     by_ward = {w: towns[towns["ward"] == w].reset_index(drop=True) for w in WARD_WEIGHT}
 
     est, est_caps, certs, acts = [], [], [], []
@@ -67,11 +77,11 @@ def generate() -> dict:
             if c not in cap_ids:
                 cap_ids.append(c)
         codes = cap_by_id[cap_ids[0]]["jsic_codes"]
-        eid = f"syn-{i:04d}"
-        corp = f"0{i:012d}"  # 先頭0は実在の法人番号では使われない(検査用数字は1〜9)
+        eid = f"syn-{prof['prefix']}{i:04d}"
+        corp = f"0{seq}{i:011d}"  # 先頭0は実在の法人番号では使われない(検査用数字は1〜9)
         est.append({
             **PROV, "id": eid, "corporate_number": corp, "name": f"サンプル製作所 {i:04d}",
-            "address": f"川崎市{ward}{town['name']}(架空)", "ward": ward,
+            "address": f"{region.address_city}{ward}{town['name']}(架空)", "ward": ward,
             "lat": round(pt.y, 6), "lon": round(pt.x, 6), "geocode_level": "町丁",
             "jsic_code": rng.choice(codes) if codes else None, "employee_band": band,
             "employees": rng.randint(*BAND_RANGE[band]) if rng.random() < 0.3 else None,
@@ -131,27 +141,29 @@ def generate() -> dict:
         city_emp = rng.randint(150, 3500)
         nat_emp = rng.randint(20_000, 250_000)
         city_total_emp += city_emp
-        stats.append({**PROV, "area_code": "14130", "area_name": "川崎市", "area_level": "市", "year": 2021, "jsic_code": code,
+        stats.append({**PROV, "area_code": region.city_code, "area_name": region.name, "area_level": "市", "year": 2021, "jsic_code": code,
                       "establishments": max(1, city_emp // rng.randint(8, 40)), "employees": city_emp,
                       "shipments_jpy": city_emp * rng.randint(20, 80) * 1_000_000, "value_added_jpy": None})
         stats.append({**PROV, "area_code": "00000", "area_name": "全国", "area_level": "全国", "year": 2021, "jsic_code": code,
                       "establishments": nat_emp // 20, "employees": nat_emp, "shipments_jpy": None, "value_added_jpy": None})
-    stats.append({**PROV, "area_code": "14130", "area_name": "川崎市", "area_level": "市", "year": 2021, "jsic_code": "E",
+    stats.append({**PROV, "area_code": region.city_code, "area_name": region.name, "area_level": "市", "year": 2021, "jsic_code": "E",
                   "establishments": 2900, "employees": int(city_total_emp * 1.6), "shipments_jpy": None, "value_added_jpy": None})
     stats.append({**PROV, "area_code": "00000", "area_name": "全国", "area_level": "全国", "year": 2021, "jsic_code": "E",
                   "establishments": 410_000, "employees": nat_total_emp, "shipments_jpy": None, "value_added_jpy": None})
-    ward_emp = {"川崎区": 21000, "幸区": 9000, "中原区": 12000, "高津区": 9500, "宮前区": 1800, "多摩区": 3200, "麻生区": 1500}
-    for code, name in zip(["14131", "14132", "14133", "14134", "14136", "14135", "14137"], ward_emp):
+    ward_emp = prof["ward_emp"]
+    code_of = {v: k for k, v in region.wards.items()}
+    for name in ward_emp:
+        code = code_of[name]
         stats.append({**PROV, "area_code": code, "area_name": name, "area_level": "区", "year": 2020, "jsic_code": "E",
                       "establishments": None, "employees": ward_emp[name], "shipments_jpy": None, "value_added_jpy": None})
 
     # ゾーン(架空)。実在の町丁の形を借り、用途・名称は架空
     zones = []
-    kw = by_ward["川崎区"]
+    kw = by_ward[prof["zone_main"]]
     picks = [("用途地域", "工業専用地域(サンプル)", 6), ("用途地域", "準工業地域(サンプル)", 5), ("工業用地", "工業団地(サンプル)", 3), ("土地利用転換", "土地利用転換エリア(サンプル)", 2)]
     zi = 0
     for cat, label, n in picks:
-        pool = kw if cat != "用途地域" or "専用" in label else by_ward[rng.choice(["幸区", "中原区", "高津区"])]
+        pool = kw if cat != "用途地域" or "専用" in label else by_ward[rng.choice(prof["zone_sub"])]
         for _ in range(n):
             t = pool.iloc[rng.randrange(len(pool))]
             zi += 1
@@ -166,12 +178,13 @@ def generate() -> dict:
 
 
 def main() -> None:
-    d = generate()
-    write_json(SYNTHETIC / "supply.json", d["supply"])
-    write_json(SYNTHETIC / "zones.geojson", d["zones"])
-    s = d["supply"]
-    print(f"合成データ: 事業所 {len(s['establishments'])} / 能力 {len(s['establishment_capabilities'])} / 認証 {len(s['certifications'])} / "
-          f"活動 {len(s['corporate_activities'])} / 地域統計 {len(s['area_stats'])} / ゾーン {len(d['zones']['features'])}")
+    for region in load_regions():
+        d = generate(region)
+        write_json(SYNTHETIC / region.id / "supply.json", d["supply"])
+        write_json(SYNTHETIC / region.id / "zones.geojson", d["zones"])
+        s = d["supply"]
+        print(f"合成データ({region.name}): 事業所 {len(s['establishments'])} / 能力 {len(s['establishment_capabilities'])} / 認証 {len(s['certifications'])} / "
+              f"活動 {len(s['corporate_activities'])} / 地域統計 {len(s['area_stats'])} / ゾーン {len(d['zones']['features'])}")
 
 
 if __name__ == "__main__":

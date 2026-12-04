@@ -6,7 +6,10 @@ const open = async (page: Page, path = "/") => {
   await expect(page.getByTestId("shared-controls")).toBeVisible();
 };
 // テストは合成データでも実データでも通るように、出力済みの supply.json を見て期待値を決める
-const supply = JSON.parse(readFileSync(new URL("../public/data/supply.json", import.meta.url), "utf-8"));
+// 最初に開く対象地域は regions.json の先頭(川崎市)。地域を指定しないテストはこの地域で確かめる
+const readData = (f: string) => JSON.parse(readFileSync(new URL("../public/data/" + f, import.meta.url), "utf-8"));
+const regions: { id: string; name: string; local_label: string; wards: string[] }[] = readData("regions.json");
+const supply = readData(`${regions[0].id}/supply.json`);
 const TOTAL: number = supply.establishments.length;
 const SYNTHETIC_SUPPLY: boolean = supply.establishments.every((e: any) => e.is_synthetic);
 const text = async (page: Page, id: string) => (await page.getByTestId(id).first().innerText()).trim();
@@ -276,4 +279,73 @@ test("公表資料に基づく前提には出典リンクがあり、サンプ�
   await open(page, "/scenario");
   const link = page.getByTestId("plan-table").locator('a[href*="city.kawasaki.jp"]').first();
   await expect(link).toBeVisible();
+});
+
+test("対象地域をタブで切り替えると、供給側のデータと表記がその地域のものになる", async ({ page }) => {
+  const ota = regions.find((r) => r.id === "ota");
+  test.skip(!ota, "大田区が対象地域に無い");
+  const otaSupply = readData("ota/supply.json");
+  const count = async () => Number((await text(page, "count-filtered")).replace(/,/g, ""));
+  await open(page);
+  await expect(page.locator('[data-testid="map"][data-ready="true"]')).toBeVisible();
+  await expect(page.getByTestId("region-kawasaki")).toHaveAttribute("aria-selected", "true");
+  expect(await count()).toBe(TOTAL);
+  await page.getByTestId("ward-filter").getByRole("button", { name: "川崎区" }).click();
+
+  await page.getByTestId("region-ota").click();
+  await expect(page.getByTestId("region-ota")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-testid="map"][data-ready="true"]')).toBeVisible();
+  // 区の絞り込みは外れ、大田区の全件になる。区のチップは出ない
+  await expect(page.getByTestId("count-filtered")).toHaveText(otaSupply.establishments.length.toLocaleString("ja-JP"));
+  await expect(page.getByTestId("ward-filter")).toContainText("大田区全域");
+  await expect(page.getByTestId("ward-filter").getByRole("button", { name: "川崎区" })).toHaveCount(0);
+  // 一覧の事業所は大田区のもの
+  await page.getByTestId("est-list").getByRole("button").first().click();
+  await expect(page.getByTestId("establishment-detail")).toContainText("大田区");
+  // 地図の表示範囲が大田区に移っている
+  const center = await page.evaluate(() => (window as any).__map.getCenter());
+  expect(center.lng).toBeGreaterThan(139.66);
+  expect(center.lat).toBeGreaterThan(35.52);
+  expect(center.lat).toBeLessThan(35.62);
+  if (!otaSupply.establishments.every((e: any) => e.is_synthetic)) {
+    // 大田区の用途地域は利用条件の確認が済むまで載せていない
+    await expect(page.getByTestId("zone-missing-用途地域")).toBeVisible();
+  }
+
+  await page.getByRole("link", { name: "機会・ギャップ" }).click();
+  await expect(page.getByTestId("gap-table").locator("thead")).toContainText("区内供給能力");
+  await page.getByRole("link", { name: "サプライチェーン展開" }).click();
+  await expect(page.getByTestId("sankey-panel")).toContainText("区内分は");
+  await page.getByRole("link", { name: "データについて" }).click();
+  await expect(page.getByTestId("about-region")).toContainText("大田区");
+  await expect(page.getByTestId("coverage-panel")).toContainText("区内事業所");
+
+  await page.getByTestId("region-kawasaki").click();
+  await expect(page.getByTestId("about-region")).toContainText("川崎市");
+  await page.getByRole("link", { name: "産業基盤マップ" }).click();
+  await expect(page.getByTestId("count-filtered")).toHaveText(TOTAL.toLocaleString("ja-JP"));
+});
+
+test("対象地域は共有URLに含まれ、?region= でも最初の地域を指定できる", async ({ page, browser }) => {
+  test.skip(!regions.some((r) => r.id === "ota"), "大田区が対象地域に無い");
+  await page.goto("/?region=ota#/opportunities");
+  await expect(page.getByTestId("region-ota")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("gap-table").locator("thead")).toContainText("区内供給能力");
+  const gap = await text(page, "gap-welding");
+  await page.getByRole("link", { name: "需要シナリオ" }).click();
+  await page.getByTestId("share-url").click();
+  const url = await page.getByTestId("share-url-value").inputValue();
+  expect(url).toContain("?st=");
+  expect(url).not.toContain("region=");
+
+  const other = await (await browser.newContext({ locale: "ja-JP", viewport: { width: 1440, height: 900 } })).newPage();
+  await other.goto(url);
+  await expect(other.getByTestId("region-ota")).toHaveAttribute("aria-selected", "true");
+  await other.getByRole("link", { name: "機会・ギャップ" }).click();
+  await expect(other.getByTestId("gap-welding")).toHaveText(gap);
+  await other.context().close();
+
+  // 地域を持たない v0.1 の共有URLは川崎市で開く
+  await page.goto("/#/");
+  await expect(page.getByTestId("region-kawasaki")).toHaveAttribute("aria-selected", "true");
 });

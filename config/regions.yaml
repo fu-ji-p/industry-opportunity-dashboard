@@ -1,0 +1,40 @@
+# 対象地域の定義。画面のタブはこの順に並び、先頭が最初に表示される。
+# 地域を足すときは、ここに1件追加して `make data` を実行する。
+#   wards            経済センサス・境界データの市区町村コード → 地域フィルタに出す区の名前
+#   city_code        地域全体の市区町村コード(特化係数とカバー率の分母)
+#   address_city     住所で区名の前に付く市名(特別区は空)
+#   bounds           地図の初期表示範囲 [[西, 南], [東, 北]]
+#   zones_redistributable  国土数値情報 用途地域(A29)を公開版に載せてよいか(市区町村別の利用条件による)
+regions:
+  - id: kawasaki
+    name: 川崎市
+    local_label: 市内
+    pref_code: "14"
+    pref_name: 神奈川県
+    city_code: "14130"
+    address_city: 川崎市
+    wards:
+      "14131": 川崎区
+      "14132": 幸区
+      "14133": 中原区
+      "14134": 高津区
+      "14135": 多摩区
+      "14136": 宮前区
+      "14137": 麻生区
+    bounds: [[139.44, 35.46], [139.80, 35.65]]
+    surrounding: 神奈川県、東京都大田区、横浜市
+    zones_redistributable: true
+    zones_note: 川崎市分は「オープンデータ公開可」
+  - id: ota
+    name: 大田区
+    local_label: 区内
+    pref_code: "13"
+    pref_name: 東京都
+    city_code: "13111"
+    address_city: ""
+    wards:
+      "13111": 大田区
+    bounds: [[139.64, 35.52], [139.83, 35.62]]
+    surrounding: 東京都(大田区以外)、川崎市、横浜市
+    zones_redistributable: false
+    zones_note: 大田区分は「条件を付して公開可(有償利用不可)。詳細は自治体へ照会」のため、区に確認するまで公開版に載せていない

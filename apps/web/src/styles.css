@@ -151,3 +151,9 @@ tr.k-product th { font-weight: 700; } tr.k-process th { color: var(--muted); }
 table.plan tbody th { min-width: 130px; }
 table.plan td:nth-child(3) { min-width: 150px; font-size: 11px; }
 table.t td .link { white-space: nowrap; }
+/* 対象地域のタブ */
+.regiontabs { display: inline-flex; gap: 2px; background: #0d1e2e; border-radius: 6px; padding: 2px; }
+.regiontabs button { border: none; background: transparent; color: #cfdbe8; border-radius: 4px; padding: 3px 12px; font-weight: 700; }
+.regiontabs button:hover:not(:disabled) { background: #1d3a54; }
+.regiontabs button.on { background: #E69F00; color: #14293d; }
+.regiontabs button:disabled { cursor: progress; opacity: 1; }

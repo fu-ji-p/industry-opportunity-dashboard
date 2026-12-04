@@ -11,6 +11,8 @@ export function AboutPage() {
   const { data } = useStore();
   const d = data!;
   const cov = d.reference.coverage;
+  const loc = d.region.local_label;
+  const names = d.regions.map((r) => r.name).join("・");
   const count = new Map<string, number>();
   const tables: any[][] = [...Object.values(d.supply), d.zones.features.map((f) => f.properties), d.pilots.pilots, d.pilots.challenges,
     ...Object.values(d.themes).flatMap((t) => [t.actors, t.products, t.demand_plans, t.components, t.bom, t.process_requirements, t.captive_shares, t.sourcing_tiers])];
@@ -19,17 +21,18 @@ export function AboutPage() {
   return (
     <div className="page stack about">
       <Panel title="このダッシュボードについて">
-        <p>川崎市の製造業の供給能力と、利用者が置いた需要シナリオを突き合わせる計算機です。<b>需要の予測値は出しません。</b>実データに置き換わった範囲と、合成データ(サンプル値)のままの範囲は下の表のとおりです。</p>
+        <p>対象地域({names})の製造業の供給能力と、利用者が置いた需要シナリオを突き合わせる計算機です。<b>需要の予測値は出しません。</b>実データに置き換わった範囲と、合成データ(サンプル値)のままの範囲は下の表のとおりです。</p>
+        <p data-testid="about-region">このページは、画面上部のタブで選んでいる <b>{d.region.name}</b> の状況を表示しています。需要テーマと実証フィールドは対象地域に共通で、供給側(事業所、統計、用途地域、拠点)だけが切り替わります。地域をまたいだ合算はしていません。</p>
         <p className="note">最終ビルド:{d.reference.built_at.replace("T", " ")}</p>
       </Panel>
-      <Panel title="カバー率" testId="coverage-panel">
+      <Panel title={`カバー率(${d.region.name})`} testId="coverage-panel">
         <p>
-          掲載している市内事業所 <b>{num(cov.listed_establishments)}</b> 件/経済センサスの市内製造業事業所数 <b>{num(cov.census_manufacturing_establishments)}</b> 件
+          掲載している{loc}事業所 <b>{num(cov.listed_establishments)}</b> 件/経済センサスの{loc}製造業事業所数 <b>{num(cov.census_manufacturing_establishments)}</b> 件
           → カバー率 <b data-testid="coverage-rate">{pct(cov.rate, 1)}</b>{d.reference.layers.establishments?.status === "サンプル" && <SampleBadge />}
         </p>
         <p className="note">{cov.note}</p>
       </Panel>
-      <Panel title="レイヤーごとの状況">
+      <Panel title={`レイヤーごとの状況(${d.region.name})`}>
         <table className="t" data-testid="layer-table">
           <thead><tr><th>レイヤー</th><th>状況</th><th>出典</th><th>備考</th></tr></thead>
           <tbody>
@@ -58,7 +61,7 @@ export function AboutPage() {
       <Panel title="計算と表示の約束ごと">
         <ul>
           <li>合成データには「サンプル値」のバッジを付けています。表では行見出しとパネル見出しにバッジを付け、各セルにはツールチップ(出典・取得日・サンプル値の別)を付けています。</li>
-          <li>市内供給能力は従業者数からの概算です。「概算」と表示した数値は、カテゴリ間の相対比較として使ってください。</li>
+          <li>{loc}供給能力は従業者数からの概算です。「概算」と表示した数値は、カテゴリ間の相対比較として使ってください。</li>
           <li>道路距離と所要時間は、直線距離×1.3、平均時速25kmの概算です。</li>
           <li>産業分類から推定した能力は、地図で輪郭線のみのマーカーにしています。</li>
         </ul>

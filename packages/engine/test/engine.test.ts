@@ -211,6 +211,11 @@ describe("7.6 サンキー図と 4.3 ツリー", () => {
     expect(to("内製・系列")).toBeCloseTo(30_000_000, 3);
     expect(to("国内")).toBeCloseTo(42_000_000, 3); // sourcing_tiers が無ければ国内
     expect(to("市内") + to("内製・系列") + to("国内")).toBeCloseTo(120_000_000, 3);
+    // 対象地域の中を表す名前は差し替えられる(大田区では「区内」)。金額は変わらない
+    const ku = buildSankey(r, theme, i, "value", { ...names, local: "区内" });
+    const toKu = (t: string) => ku.links.filter((l) => l.target === t).reduce((x, l) => x + l.value, 0);
+    expect(toKu("区内")).toBeCloseTo(to("市内"), 6);
+    expect(toKu("市内")).toBe(0);
     expect(s.links.find((l) => l.source === "需要家A")!.value).toBeCloseTo(120_000_000, 3);
   });
   it("数量表示は必要工程時間で流す", () => {
@@ -240,9 +245,9 @@ describe("合成データの規模での性能", () => {
   it("再計算(展開・スコア・サンキー・ツリー)が 200 ミリ秒以内", () => {
     const theme = ThemeData.parse(load("themes/hydrogen.json"));
     // 性能の基準は合成データの規模(事業所500件)で測る。公開用の出力は実データに差し替わるので data/synthetic を読む
-    const synthetic = JSON.parse(readFileSync(join(dir, "../../../../data/synthetic/supply.json"), "utf-8"));
+    const synthetic = JSON.parse(readFileSync(join(dir, "../../../../data/synthetic/kawasaki/supply.json"), "utf-8"));
     const supplyData = SupplyData.parse({ ...synthetic, facilities: [] });
-    const ref = Reference.parse(load("reference.json"));
+    const ref = Reference.parse(load("kawasaki/reference.json"));
     const capsOf = new Map<string, { capability_id: string }[]>();
     for (const c of supplyData.establishment_capabilities) capsOf.set(c.establishment_id, [...(capsOf.get(c.establishment_id) ?? []), { capability_id: c.capability_id }]);
     const supply: SupplyUnit[] = supplyData.establishments.map((e) => ({ id: e.id, employees: e.employees ?? EMPLOYEE_BAND_MID[e.employee_band], capabilities: capsOf.get(e.id) ?? [] }));
