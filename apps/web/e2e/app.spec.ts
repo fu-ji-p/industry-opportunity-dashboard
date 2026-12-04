@@ -17,7 +17,7 @@ const text = async (page: Page, id: string) => (await page.getByTestId(id).first
 test("5つの画面と「データについて」に遷移できる", async ({ page }) => {
   await open(page);
   await expect(page.getByTestId("map")).toBeVisible();
-  for (const [label, testId] of [["需要シナリオ", "plan-table"], ["サプライチェーン展開", "sankey-panel"], ["機会・ギャップ", "ranking-table"], ["実証フィールド", "pilot-table"], ["データについて", "sources-table"], ["産業基盤マップ", "map-summary"]] as const) {
+  for (const [label, testId] of [["需要シナリオ", "plan-table"], ["サプライチェーン展開", "sankey-panel"], ["機会・ギャップ", "ranking-table"], ["実証フィールド", "pilot-table"], ["出荷額・付加価値額", "output-panel"], ["データについて", "sources-table"], ["産業基盤マップ", "map-summary"]] as const) {
     await page.getByRole("link", { name: label }).click();
     await expect(page.getByTestId(testId)).toBeVisible();
   }
@@ -285,7 +285,7 @@ test("「データについて」に全データセットの出典・ライセ�
 test("表示幅 768px と 1280px で横にはみ出さない", async ({ page }) => {
   for (const width of [768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ["/", "/scenario", "/supply-chain", "/opportunities", "/pilots", "/about"]) {
+    for (const path of ["/", "/scenario", "/supply-chain", "/opportunities", "/pilots", "/output", "/about"]) {
       await open(page, path);
       await page.waitForTimeout(200);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -387,4 +387,41 @@ test("対象地域は共有URLに含まれ、?region= でも最初の地域を�
   // 地域を持たない v0.1 の共有URLは川崎市で開く
   await page.goto("/#/");
   await expect(page.getByTestId("region-kawasaki")).toHaveAttribute("aria-selected", "true");
+});
+
+test("出荷額・付加価値額:中分類別の表が出て、秘匿は「秘匿」、区市町村は粗付加価値額と分かる", async ({ page }, testInfo) => {
+  const MFG = "estat_kkj_2025_mfg";
+  const mfg = (id: string) => (readData(`${id}/supply.json`).area_stats as any[]).filter((r) => r.source_id === MFG);
+  await open(page, "/output");
+  const first = mfg(regions[0].id);
+  if (!first.length) { await expect(page.getByTestId("output-panel")).toContainText("データ未取得"); return; }
+  for (const region of regions) {
+    await page.getByTestId(`region-${region.id}`).click();
+    const rows = mfg(region.id);
+    const city = rows.filter((r) => r.area_level === "市");
+    const total = city.find((r) => r.jsic_code === "E");
+    const items = city.filter((r) => r.jsic_code !== "E");
+    const table = page.getByTestId("output-table");
+    await expect(table.locator("tbody tr")).toHaveCount(items.length);
+    // 中分類別に付加価値額があるのは政令指定都市の全体だけ。無ければ粗付加価値額の列になる
+    const hasVa = items.some((r) => r.value_added_jpy != null || r.suppressed?.includes("value_added_jpy"));
+    await expect(table.locator("thead")).toContainText(hasVa ? "付加価値額" : "粗付加価値額");
+    if (!hasVa) await expect(table.locator("thead")).not.toContainText(/(?<!粗)付加価値額/);
+    if (total.value_added_jpy == null) await expect(page.getByTestId("output-kpi")).toContainText("公表なし");
+    const hidden = items.filter((r) => r.suppressed?.includes("shipments_jpy"));
+    await expect(table.locator("td[data-suppressed]")).toHaveCount(items.reduce((n, r) => n + (r.suppressed ?? []).filter((f: string) => ["establishments", "employees", "shipments_jpy", hasVa ? "value_added_jpy" : "gross_value_added_jpy"].includes(f)).length, 0));
+    if (hidden.length) await expect(page.getByTestId("output-hidden")).toBeVisible();
+    await expect(page.getByTestId("output-panel").getByTestId("sample-badge")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`output-${region.id}.png`), fullPage: true });
+    // 区に分かれる地域は、区を選ぶと粗付加価値額の表になる
+    const wards = rows.filter((r) => r.area_level === "区" && r.jsic_code === "E");
+    if (wards.length) {
+      await page.getByTestId("output-area").getByRole("button", { name: wards[0].area_name }).click();
+      await expect(table.locator("thead")).toContainText("粗付加価値額");
+      await expect(table.locator("tbody tr")).toHaveCount(rows.filter((r) => r.area_code === wards[0].area_code && r.jsic_code !== "E").length);
+    }
+  }
+  const dl = page.waitForEvent("download");
+  await page.getByTestId("output-csv").click();
+  expect((await dl).suggestedFilename()).toMatch(/^mfg_output_.+\.csv$/);
 });

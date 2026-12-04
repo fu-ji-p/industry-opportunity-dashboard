@@ -4,6 +4,7 @@ import { loadData } from "./lib/data";
 import { initialRegionId, readSharedFromUrl, startUrlSync, useStore } from "./lib/store";
 import { AboutPage } from "./pages/AboutPage";
 import { MapPage } from "./pages/MapPage";
+import { OutputPage } from "./pages/OutputPage";
 import { OpportunityPage } from "./pages/OpportunityPage";
 import { PilotsPage } from "./pages/PilotsPage";
 import { ScenarioPage } from "./pages/ScenarioPage";
@@ -102,7 +103,8 @@ export function App() {
               <span className="stepno">{i + 1}</span>{n.label}
             </NavLink>
           ))}
-          <NavLink to="/about" className="aboutlink">データについて</NavLink>
+          <NavLink to="/output" className="aboutlink">出荷額・付加価値額</NavLink>
+          <NavLink to="/about">データについて</NavLink>
         </nav>
       </header>
       <SharedControls />
@@ -117,6 +119,7 @@ export function App() {
             <Route path="/supply-chain" element={<SupplyChainPage />} />
             <Route path="/opportunities" element={<OpportunityPage />} />
             <Route path="/pilots" element={<PilotsPage />} />
+            <Route path="/output" element={<OutputPage key={data.region.id} />} />
             <Route path="/about" element={<AboutPage />} />
           </Routes>
         )}
